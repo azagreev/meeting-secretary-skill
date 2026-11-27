@@ -1,0 +1,125 @@
+"""Static tests only: packaging and instruction-contract assertions."""
+import hashlib
+import json
+from pathlib import Path, PurePosixPath
+import re
+import sys
+import tempfile
+import unittest
+from zipfile import ZipFile
+import xml.etree.ElementTree as ET
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from scripts.build import build, collect, identity
+from scripts.generate_long_fixture import generate
+
+SKILL = ROOT / "skills/meeting-secretary/SKILL.md"
+REFS = SKILL.parent / "references"
+GATE = "Подтверди карту спикеров и правки (или укажи исправления) — после твоего „ок“ соберу протокол."
+FINISH = "Протокол готов. Самопроверка пройдена."
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+class PackageTests(unittest.TestCase):
+    def test_manifests(self):
+        root = read_json(ROOT / "plugin.json")
+        codex = read_json(ROOT / ".codex-plugin/plugin.json")
+        self.assertEqual(root["$schema"], "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json")
+        self.assertEqual((root["name"], root["version"]), (codex["name"], codex["version"]))
+        self.assertEqual(identity(), (root["name"], root["version"]))
+        self.assertNotIn("mcpServers", root)
+        interface = root["extensions"]["com.openai"]["interface"]
+        self.assertEqual(interface, codex["interface"])
+        self.assertLessEqual(len(interface["shortDescription"]), 30)
+        for field in ("logo", "composerIcon"):
+            p = (ROOT / interface[field]).resolve()
+            self.assertTrue(p.is_relative_to(ROOT))
+            self.assertTrue(p.is_file())
+            self.assertTrue(ET.parse(p).getroot().tag.endswith("svg"))
+
+    def test_skill_frontmatter(self):
+        text = SKILL.read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("---\n"))
+        meta = yaml.safe_load(text.split("---\n", 2)[1])
+        self.assertEqual(meta["name"], SKILL.parent.name)
+        self.assertIsInstance(meta["description"], str)
+        self.assertTrue(meta["description"].strip())
+
+    def test_local_references(self):
+        for md in [SKILL, *REFS.glob("*.md")]:
+            for link in re.findall(r"\]\(([^)]+)\)", md.read_text(encoding="utf-8")):
+                if link.startswith(("http://", "https://", "#")):
+                    continue
+                path = (md.parent / link.split("#")[0]).resolve()
+                self.assertTrue(path.is_relative_to(ROOT), link)
+                self.assertTrue(path.exists(), f"{md}: {link}")
+
+    def test_contract_markers(self):
+        text = SKILL.read_text(encoding="utf-8")
+        for token in (GATE, FINISH, "AWAITING_CONFIRMATION", "CONFIRMED_AWAITING_MODE", "OPERATIONS", "WIKI", "HYBRID", "TBU", "не определён", "⚠️", "таймкоды", "трассировку", "неразборчиво"):
+            self.assertIn(token, text)
+        self.assertIn("references/quality-control.md", text)
+        self.assertIn("references/protocol-formats.md", text)
+
+    def test_fixture_coverage(self):
+        cases = read_json(ROOT / "tests/fixtures/scenarios.json")
+        exp = read_json(ROOT / "tests/expected/scenarios.json")
+        ids = [case["id"] for case in cases["scenarios"]]
+        catalog = set(re.findall(r"^\| ([GSNDLF]\d\d) \|", (REFS / "acceptance-tests.md").read_text(encoding="utf-8"), re.M))
+        self.assertTrue(cases["synthetic"])
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(set(ids), catalog)
+        self.assertEqual(set(ids), set(exp["scenarios"]))
+        self.assertEqual(cases["version"], exp["version"])
+        for case in cases["scenarios"]:
+            self.assertTrue(case["turns"])
+            self.assertTrue(all(isinstance(t, str) and t.strip() for t in case["turns"]))
+            self.assertTrue(exp["scenarios"][case["id"]]["criteria"])
+
+    def test_long_fixture(self):
+        text = generate()
+        self.assertGreater(len(text), 60000)
+        self.assertLess(text.index("START"), text.index("MIDDLE"))
+        self.assertLess(text.index("MIDDLE"), text.index("END"))
+
+    def test_workflow_yaml(self):
+        for path in (ROOT / ".github/workflows").glob("*.yml"):
+            data = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+            self.assertIn("on", data)
+            self.assertIn("jobs", data)
+        ci = yaml.load((ROOT / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader)
+        release = yaml.load((ROOT / ".github/workflows/release.yml").read_text(), Loader=yaml.BaseLoader)
+        self.assertIn("push", ci["on"])
+        self.assertIn("pull_request", ci["on"])
+        self.assertIn("workflow_dispatch", release["on"])
+        self.assertNotIn("push", release["on"])
+
+    def test_build_archives(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b, sums = build(out=Path(d) / "a")
+            a2, b2, _ = build(out=Path(d) / "b")
+            self.assertEqual(a.read_bytes(), a2.read_bytes())
+            self.assertEqual(b.read_bytes(), b2.read_bytes())
+            name, _ = identity()
+            with ZipFile(a) as z:
+                self.assertIsNone(z.testzip())
+                entries = collect(ROOT, ["plugin.json", ".codex-plugin/plugin.json", "assets", "skills"])
+                self.assertEqual(z.namelist(), [f"{name}/{r}" for r in entries])
+                for rel in entries:
+                    self.assertEqual(z.read(f"{name}/{rel}"), (ROOT / rel).read_bytes())
+                    self.assertNotIn("..", PurePosixPath(rel).parts)
+            with ZipFile(b) as z:
+                self.assertIsNone(z.testzip())
+                self.assertIn("tests/fixtures/scenarios.json", z.namelist())
+                self.assertIn("tests/expected/scenarios.json", z.namelist())
+                self.assertNotIn("plugin.json", z.namelist())
+            for line in sums.read_text(encoding="utf-8").splitlines():
+                digest, filename = line.split("  ", 1)
+                self.assertEqual(digest, hashlib.sha256((sums.parent / filename).read_bytes()).hexdigest())
+
+if __name__ == "__main__":
+    unittest.main()
