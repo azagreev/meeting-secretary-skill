@@ -18,6 +18,13 @@ from scripts.generate_long_fixture import generate
 
 SKILL = ROOT / "skills/meeting-secretary/SKILL.md"
 REFS = SKILL.parent / "references"
+REQUIRED_STAGE_REFERENCES = (
+    "meeting-context.md",
+    "transcript-cleaning.md",
+    "protocol-formats.md",
+    "output-and-export.md",
+    "quality-control.md",
+)
 GATE = "Подтверди карту спикеров и правки (или укажи исправления) — после твоего „ок“ соберу протокол."
 GATE_AWAITING_MODE = "Подтверди карту спикеров и правки (или укажи исправления). Режим протокола можно выбрать в том же ответе или после подтверждения."
 FINISH = "Протокол готов. Самопроверка пройдена."
@@ -51,6 +58,11 @@ class PackageTests(unittest.TestCase):
         self.assertTrue(meta["description"].strip())
 
     def test_local_references(self):
+        skill_links = re.findall(r"(?<!!)\[[^\]\n]+\]\(([^)\s]+)\)", SKILL.read_text(encoding="utf-8"))
+        skill_targets = {link.split("#", 1)[0] for link in skill_links}
+        for filename in REQUIRED_STAGE_REFERENCES:
+            with self.subTest(reference=filename):
+                self.assertIn(f"references/{filename}", skill_targets)
         for md in [SKILL, *REFS.glob("*.md")]:
             for link in re.findall(r"\]\(([^)]+)\)", md.read_text(encoding="utf-8")):
                 if link.startswith(("http://", "https://", "#")):
@@ -83,7 +95,9 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(set(ids), catalog)
         self.assertEqual(set(ids), set(exp["scenarios"]))
-        self.assertEqual(cases["version"], exp["version"])
+        _, version = identity()
+        self.assertEqual(cases["version"], version)
+        self.assertEqual(exp["version"], version)
         for case in cases["scenarios"]:
             case_id = case["id"]
             expected = exp["scenarios"][case_id]
@@ -136,6 +150,12 @@ class PackageTests(unittest.TestCase):
                 self.assertIsNone(z.testzip())
                 entries = collect(ROOT, ["plugin.json", ".codex-plugin/plugin.json", "assets", "skills"])
                 self.assertEqual(z.namelist(), [f"{name}/{r}" for r in entries])
+                skill_entry = f"{name}/{SKILL.relative_to(ROOT).as_posix()}"
+                skill_entries = [entry for entry in z.namelist() if PurePosixPath(entry).name == "SKILL.md"]
+                self.assertEqual(skill_entries, [skill_entry])
+                for filename in REQUIRED_STAGE_REFERENCES:
+                    with self.subTest(reference=filename):
+                        self.assertIn(f"{name}/{REFS.relative_to(ROOT).as_posix()}/{filename}", z.namelist())
                 for rel in entries:
                     self.assertEqual(z.read(f"{name}/{rel}"), (ROOT / rel).read_bytes())
                     self.assertNotIn("..", PurePosixPath(rel).parts)
