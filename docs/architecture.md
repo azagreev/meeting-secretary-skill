@@ -16,7 +16,8 @@ stateDiagram-v2
   CONFIRMED_AWAITING_MODE --> CONFIRMED: Пользователь выбрал MODE
   CONFIRMED_AWAITING_MODE --> CLEANING: Правки только очистки
   CONFIRMED --> PROTOCOL_READY: Проверки и протокол Markdown
-  PROTOCOL_READY --> PROTOCOL_READY: DOCX по запросу или смена MODE без новых фактов
+  PROTOCOL_READY --> PROTOCOL_READY: DOCX готового протокола текущего MODE
+  PROTOCOL_READY --> CONFIRMED: Смена MODE без новых фактов
   PROTOCOL_READY --> CLEANING: Правки только очистки
 ```
 
