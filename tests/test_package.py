@@ -116,7 +116,13 @@ class PackageTests(unittest.TestCase):
                         self.assertIsInstance(turns, list)
                         self.assertTrue(turns)
                         self.assertTrue(all(isinstance(turn, str) and turn.strip() for turn in turns))
-                        for attachment in variant.get("attachments", []):
+                        attachments = variant.get("attachments", [])
+                        if case_id == "G07" and name == "attachment_cross_meeting":
+                            self.assertEqual(
+                                [(file["turn"], file["name"]) for file in attachments],
+                                [(4, "asr.txt")],
+                            )
+                        for attachment in attachments:
                             turn = attachment["turn"]
                             self.assertIsInstance(turn, int)
                             self.assertGreaterEqual(turn, 1)
