@@ -64,6 +64,8 @@ class PackageTests(unittest.TestCase):
             self.assertIn(token, text)
         self.assertIn("references/quality-control.md", text)
         self.assertIn("references/protocol-formats.md", text)
+        self.assertIn("references/meeting-context.md", text)
+        self.assertIn("AWAITING_CONTEXT_CONFIRMATION", text)
 
     def test_fixture_coverage(self):
         cases = read_json(ROOT / "tests/fixtures/scenarios.json")
@@ -76,9 +78,24 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(set(ids), set(exp["scenarios"]))
         self.assertEqual(cases["version"], exp["version"])
         for case in cases["scenarios"]:
-            self.assertTrue(case["turns"])
-            self.assertTrue(all(isinstance(t, str) and t.strip() for t in case["turns"]))
-            self.assertTrue(exp["scenarios"][case["id"]]["criteria"])
+            case_id = case["id"]
+            expected = exp["scenarios"][case_id]
+            variants = case.get("variants", {})
+            expected_variants = expected.get("variants", {})
+            with self.subTest(scenario=case_id):
+                self.assertIsInstance(variants, dict)
+                self.assertIsInstance(expected_variants, dict)
+                self.assertEqual(set(variants), set(expected_variants))
+                for name, variant in [(None, case), *variants.items()]:
+                    with self.subTest(variant=name):
+                        turns = variant["turns"]
+                        self.assertIsInstance(turns, list)
+                        self.assertTrue(turns)
+                        self.assertTrue(all(isinstance(turn, str) and turn.strip() for turn in turns))
+                        output = expected if name is None else expected_variants[name]
+                        criteria = output["criteria"]
+                        self.assertIsInstance(criteria, str)
+                        self.assertTrue(criteria.strip())
 
     def test_long_fixture(self):
         text = generate()
