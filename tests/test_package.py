@@ -19,6 +19,7 @@ from scripts.generate_long_fixture import generate
 SKILL = ROOT / "skills/meeting-secretary/SKILL.md"
 REFS = SKILL.parent / "references"
 GATE = "Подтверди карту спикеров и правки (или укажи исправления) — после твоего „ок“ соберу протокол."
+GATE_AWAITING_MODE = "Подтверди карту спикеров и правки (или укажи исправления). Режим протокола можно выбрать в том же ответе или после подтверждения."
 FINISH = "Протокол готов. Самопроверка пройдена."
 
 def read_json(path):
@@ -60,10 +61,16 @@ class PackageTests(unittest.TestCase):
 
     def test_contract_markers(self):
         text = SKILL.read_text(encoding="utf-8")
-        for token in (GATE, FINISH, "AWAITING_CONFIRMATION", "CONFIRMED_AWAITING_MODE", "OPERATIONS", "WIKI", "HYBRID", "TBU", "не определён", "⚠️", "таймкоды", "трассировку", "неразборчиво"):
+        for gate in (GATE, GATE_AWAITING_MODE):
+            self.assertIn(gate, text.splitlines())
+        for token in ("AWAITING_CONFIRMATION", "CONFIRMED_AWAITING_MODE", "OPERATIONS", "WIKI", "HYBRID", "TBU", "не определён", "⚠️", "таймкоды", "трассировку", "неразборчиво"):
             self.assertIn(token, text)
         self.assertIn("references/quality-control.md", text)
         self.assertIn("references/protocol-formats.md", text)
+        formats = (REFS / "protocol-formats.md").read_text(encoding="utf-8").splitlines()
+        self.assertIn(FINISH, formats)
+        for mode in ("OPERATIONS", "WIKI", "HYBRID"):
+            self.assertIn(f"Режим: {mode}", formats)
         self.assertIn("references/meeting-context.md", text)
         self.assertIn("AWAITING_CONTEXT_CONFIRMATION", text)
 
@@ -86,6 +93,9 @@ class PackageTests(unittest.TestCase):
                 self.assertIsInstance(variants, dict)
                 self.assertIsInstance(expected_variants, dict)
                 self.assertEqual(set(variants), set(expected_variants))
+                if case_id in {"G03", "F08"}:
+                    self.assertEqual(set(variants), {"operations", "wiki", "hybrid"})
+                    self.assertEqual(len({variant["turns"][0] for variant in variants.values()}), 3)
                 for name, variant in [(None, case), *variants.items()]:
                     with self.subTest(variant=name):
                         turns = variant["turns"]
