@@ -7,6 +7,9 @@ stateDiagram-v2
   [*] --> INTAKE
   INTAKE --> AWAITING_CONTEXT_CONFIRMATION: Прочитан доступный исходник, показана карточка
   AWAITING_CONTEXT_CONFIRMATION --> AWAITING_CONTEXT_CONFIRMATION: Новая версия карточки
+  note right of AWAITING_CONTEXT_CONFIRMATION
+    Сюда возвращаются с любого этапа при содержательной правке карточки или смене исходников.
+  end note
   AWAITING_CONTEXT_CONFIRMATION --> CLEANING: Пользователь подтвердил текущую карточку
   CLEANING --> CLEANING: Уточнения или следующая часть
   CLEANING --> AWAITING_CONFIRMATION: Показана полная актуальная очистка
@@ -15,6 +18,7 @@ stateDiagram-v2
   AWAITING_CONFIRMATION --> CONFIRMED: Очистка подтверждена, MODE выбран
   CONFIRMED_AWAITING_MODE --> CONFIRMED: Пользователь выбрал MODE
   CONFIRMED_AWAITING_MODE --> CLEANING: Правки только очистки
+  CONFIRMED --> CLEANING: Правки только очистки
   CONFIRMED --> PROTOCOL_READY: Проверки и протокол Markdown
   PROTOCOL_READY --> PROTOCOL_READY: DOCX готового протокола текущего MODE
   PROTOCOL_READY --> CONFIRMED: Смена MODE без новых фактов

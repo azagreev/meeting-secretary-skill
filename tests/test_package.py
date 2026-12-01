@@ -116,6 +116,14 @@ class PackageTests(unittest.TestCase):
                         self.assertIsInstance(turns, list)
                         self.assertTrue(turns)
                         self.assertTrue(all(isinstance(turn, str) and turn.strip() for turn in turns))
+                        for attachment in variant.get("attachments", []):
+                            turn = attachment["turn"]
+                            self.assertIsInstance(turn, int)
+                            self.assertGreaterEqual(turn, 1)
+                            self.assertLessEqual(turn, len(turns))
+                            self.assertTrue(attachment["name"].strip())
+                            self.assertTrue(attachment["text"].strip())
+                            self.assertNotIn(attachment["text"], turns[turn - 1])
                         output = expected if name is None else expected_variants[name]
                         criteria = output["criteria"]
                         self.assertIsInstance(criteria, str)
