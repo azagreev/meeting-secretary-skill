@@ -57,6 +57,7 @@ def build(root=ROOT, out=None):
         "scripts/generate_long_fixture.py",
         "skills/meeting-secretary/references/acceptance-tests.md",
         "skills/meeting-secretary/scripts/validate_protocol.py",
+        "skills/meeting-secretary/scripts/_meeting_secretary_vendor",
         "docs/acceptance/meeting-secretary-1.1.0.md",
         "LICENSE",
     ])

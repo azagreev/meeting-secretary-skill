@@ -1,11 +1,14 @@
 """Static tests only: packaging and instruction-contract assertions."""
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
+from venv import EnvBuilder
 from zipfile import ZipFile
 import xml.etree.ElementTree as ET
 
@@ -183,6 +186,53 @@ class PackageTests(unittest.TestCase):
             for line in sums.read_text(encoding="utf-8").splitlines():
                 digest, filename = line.split("  ", 1)
                 self.assertEqual(digest, hashlib.sha256((sums.parent / filename).read_bytes()).hexdigest())
+
+    def test_packaged_validator_runs_in_an_empty_venv(self):
+        markdown = (
+            "Режим: WIKI\n\n## 1. Executive Summary\n"
+            "<https://example.org/public-reference>\n\n"
+            "> ```markdown\n> ## Буквальный текст\n> ```\n\n"
+            "## 2. Общая картина\n\n## 3. Правила и нюансы\n\n"
+            "## 4. Термины\n\n## 5. Открытые вопросы для Wiki\n\n"
+            + FINISH + "\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            venv_dir = folder / "venv"
+            EnvBuilder(with_pip=False).create(venv_dir)
+            python = venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+            plugin_zip, tests_zip, _ = build(out=folder)
+            name, _ = identity()
+            for archive, prefix in ((plugin_zip, name), (tests_zip, "")):
+                with self.subTest(archive=archive.name):
+                    extracted = folder / archive.stem
+                    with ZipFile(archive) as bundle:
+                        bundle.extractall(extracted)
+                    validator = extracted / prefix / "skills/meeting-secretary/scripts/validate_protocol.py"
+                    draft = extracted / "protocol.md"
+                    for case, status, error in (
+                        (markdown, 0, ""),
+                        (markdown.replace("## 2.", "> Заголовок\n> ===\n\n## 2."), 1, "разделы"),
+                        (None, 2, "protocol.md"),
+                    ):
+                        if case is None:
+                            draft.unlink()
+                        else:
+                            draft.write_text(case, encoding="utf-8")
+                        result = subprocess.run(
+                            [str(python), "-B", str(validator), "--mode", "WIKI", "--require-self-check", str(draft)],
+                            cwd=extracted,
+                            env={**os.environ, "PYTHONPATH": "", "PYTHONNOUSERSITE": "1", "PYTHONIOENCODING": "utf-8"},
+                            capture_output=True,
+                            text=True,
+                            encoding="utf-8",
+                            check=False,
+                        )
+                        self.assertEqual(result.returncode, status, result.stderr)
+                        if error:
+                            self.assertIn(error, result.stderr)
+                        else:
+                            self.assertEqual(result.stderr, "")
 
 if __name__ == "__main__":
     unittest.main()

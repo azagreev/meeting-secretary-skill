@@ -5,6 +5,20 @@ import re
 import sys
 
 
+def _load_markdown_tools():
+    # Resolve the bundled package for both the CLI and file-based imports.
+    scripts = str(Path(__file__).resolve().parent)
+    sys.path.insert(0, scripts)
+    try:
+        from _meeting_secretary_vendor.markdown_it import MarkdownIt
+        from _meeting_secretary_vendor.markdown_it.rules_block.table import escapedSplit
+    finally:
+        sys.path.remove(scripts)
+    parser = MarkdownIt("commonmark").enable("table").disable(("inline", "text_join"))
+    return parser, escapedSplit
+
+
+MARKDOWN_PARSER, _split_table_cells = _load_markdown_tools()
 OPERATIONS = (
     "## 1. Цель / контекст",
     "## 2. Решения / договорённости",
@@ -23,96 +37,96 @@ HEADINGS = {
 }
 TASK_HEADER = "| Задача | Тип (обычная / снятие неопределённости) | Owner | Срок |"
 FINISH = "Протокол готов. Самопроверка пройдена."
-ATX_HEADING = re.compile(r"^ {0,3}#{1,6}(?:\s|$)")
-SETEXT_UNDERLINE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
-FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-CELL_SEPARATOR = re.compile(r"(?<!\\)(?:\\\\)*\|")
-HTML_BLOCK = re.compile(r"^ {0,3}<(?:[!/?]|[A-Za-z][\w:-]*(?:[ \t>/]|$))")
-NESTED_HEADING = re.compile(
-    r"^[ \t]*(?:>[ \t]*|(?:[-+*]|\d+[.)])[ \t]+)+#{1,6}(?:\s|$)"
-)
 
 
-def valid_task_table(lines):
-    nonblank = [i for i, line in enumerate(lines) if line.strip()]
+def valid_task_row(row):
+    cells = _split_table_cells(row.rstrip(" \t"))
+    # Leading and trailing pipes yield empty entries alongside the four cells.
+    return len(cells) == 6 and cells[0] == cells[-1] == ""
+
+
+def valid_task_table(lines, start, end, table_spans):
+    nonblank = [i for i in range(start, end) if lines[i].strip(" \t")]
     if not nonblank:
         return False
-    lines = lines[nonblank[0]:nonblank[-1] + 1]
-    if lines in (["Не зафиксировано"], ["Не зафиксировано."]):
+    first, last = nonblank[0], nonblank[-1] + 1
+    rows = lines[first:last]
+    if rows in (["Не зафиксировано"], ["Не зафиксировано."]):
         return True
-    if len(lines) < 3 or lines[0] != TASK_HEADER:
+    if (first, last) not in table_spans or len(rows) < 3 or rows[0] != TASK_HEADER:
         return False
-    if not re.fullmatch(r"\|(?:\s*:?-+:?\s*\|){4}", lines[1]):
+    if not re.fullmatch(r"\|(?:[ \t]*:?-+:?[ \t]*\|){4}", rows[1]):
         return False
-    # A literal pipe in a Markdown table cell must be escaped.
-    return all(
-        row.startswith("|") and row.rstrip().endswith("|")
-        and len(CELL_SEPARATOR.findall(row)) == 5
-        for row in lines[2:]
-    )
+    # GFM parsers can fill or truncate rows, so validate their original delimiters.
+    return all(valid_task_row(row) for row in rows[2:])
 
 
-def outline(lines):
+def outline(lines, tokens):
     headings = []
     errors = []
-    fence = ""
-    paragraph = False
-    for index, line in enumerate(lines):
-        marker = FENCE.match(line)
-        if fence:
-            if marker and marker[1].startswith(fence) and not marker[2].strip():
-                fence = ""
-            continue
-        if marker:
-            fence = marker[1]
-            paragraph = False
-            continue
-        if HTML_BLOCK.match(line):
+    max_nesting = MARKDOWN_PARSER.options.maxNesting
+    for token in tokens:
+        if token.type == "heading_open":
+            index = token.map[0]
+            headings.append((index, lines[index]))
+        elif token.type == "html_block":
             errors.append("HTML-блок может скрыть структуру Markdown")
-        if ATX_HEADING.match(line) or NESTED_HEADING.match(line) or (
-            paragraph and SETEXT_UNDERLINE.fullmatch(line)
+        elif token.type == "fence":
+            start, end = token.map
+            # The parser preserves a newline per content line and excludes fence markers.
+            if end - start != token.content.count("\n") + 2:
+                errors.append("блок кода не закрыт")
+        elif (
+            token.type in {"blockquote_open", "list_item_open"}
+            and token.level + 1 >= max_nesting
         ):
-            headings.append((index, line))
-            paragraph = False
-            continue
-        paragraph = bool(re.match(r"^ {0,3}\S", line)) and not bool(
-            re.match(r"^ {0,3}(?:[|>]|[-+*]\s|\d+[.)]\s)", line)
-        )
-    if fence:
-        errors.append("блок кода не закрыт")
+            errors.append("превышена допустимая вложенность Markdown, разделы могут быть скрыты")
     return headings, errors
 
 
 def format_errors(markdown, mode, require_self_check=False):
-    lines = markdown.splitlines()
-    if not lines or lines[0] != f"Режим: {mode}":
+    # CommonMark recognizes only CR, LF and CRLF as line endings.
+    normalized = markdown.replace("\r\n", "\n").replace("\r", "\n")
+    mode_line, _, body = normalized.partition("\n")
+    if mode_line != f"Режим: {mode}":
         yield f"первая строка должна быть «Режим: {mode}»"
 
-    lines = lines[1:]
-    nonblank = [index for index, line in enumerate(lines) if line.strip()]
-    status = [index for index, line in enumerate(lines) if line.strip() == FINISH]
+    lines = body.split("\n")
+    tokens = MARKDOWN_PARSER.parse(body)
+    nonblank = [index for index, line in enumerate(lines) if line.strip(" \t")]
+    status_lines = {index for index, line in enumerate(lines) if line.strip() == FINISH}
+    for token in tokens:
+        if token.type in {"fence", "code_block"}:
+            status_lines.difference_update(range(*token.map))
+    status = sorted(status_lines)
+    content_end = len(lines)
     if status:
-        if status != nonblank[-1:] or lines[status[0]] != FINISH:
+        last = status[-1]
+        if status != nonblank[-1:] or lines[last] != FINISH:
             yield "самопроверка отмечается один раз и только в конце протокола"
-        elif status[0] == 0 or lines[status[0] - 1].strip():
+        elif last == 0 or lines[last - 1].strip(" \t") or not any(
+            token.type == "paragraph_open" and token.level == 0 and token.map == [last, last + 1]
+            for token in tokens
+        ):
             yield "самопроверка должна быть отдельным абзацем после пустой строки"
-        if lines[nonblank[-1]] == FINISH:
-            lines = lines[:nonblank[-1]]
+        if last == nonblank[-1]:
+            content_end = last
     elif require_self_check:
         yield "самопроверка не указана в последней строке"
 
-    headings, syntax_errors = outline(lines)
+    headings, syntax_errors = outline(lines, tokens)
     yield from syntax_errors
     if tuple(line for _, line in headings) != HEADINGS[mode] or any(
-        line.strip() for line in lines[:headings[0][0]]
+        line.strip(" \t") for line in lines[:headings[0][0]]
     ):
         yield "разделы должны совпадать с заголовками режима и идти в порядке шаблона"
         return
 
     if mode in ("OPERATIONS", "HYBRID"):
         start = headings[2][0] + 1
-        end = headings[3][0] if mode == "HYBRID" else len(lines)
-        if not valid_task_table(lines[start:end]):
+        end = headings[3][0] if mode == "HYBRID" else content_end
+        table_spans = {tuple(token.map) for token in tokens if token.type == "table_open" and token.level == 0}
+        if not valid_task_table(lines, start, end, table_spans):
             yield "таблица задач должна содержать точный заголовок и четыре ячейки в каждой строке"
 
 
