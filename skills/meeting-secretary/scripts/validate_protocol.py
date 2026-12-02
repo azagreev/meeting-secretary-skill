@@ -14,7 +14,7 @@ def _load_markdown_tools():
         from _meeting_secretary_vendor.markdown_it.rules_block.table import escapedSplit
     finally:
         sys.path.remove(scripts)
-    parser = MarkdownIt("commonmark").enable("table").disable(("inline", "text_join"))
+    parser = MarkdownIt("commonmark").enable("table")
     return parser, escapedSplit
 
 
@@ -69,8 +69,10 @@ def outline(lines, tokens):
         if token.type == "heading_open":
             index = token.map[0]
             headings.append((index, lines[index]))
-        elif token.type == "html_block":
-            errors.append("HTML-блок может скрыть структуру Markdown")
+        elif token.type == "html_block" or any(
+            child.type == "html_inline" for child in token.children or ()
+        ):
+            errors.append("HTML-разметка может скрыть структуру Markdown")
         elif token.type == "fence":
             start, end = token.map
             # The parser preserves a newline per content line and excludes fence markers.
@@ -91,6 +93,9 @@ def format_errors(markdown, mode, require_self_check=False):
     if mode_line != f"Режим: {mode}":
         yield f"первая строка должна быть «Режим: {mode}»"
 
+    # Keep token line maps and fence content line counts comparable at EOF.
+    if not body.endswith("\n"):
+        body += "\n"
     lines = body.split("\n")
     tokens = MARKDOWN_PARSER.parse(body)
     nonblank = [index for index, line in enumerate(lines) if line.strip(" \t")]

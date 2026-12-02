@@ -94,6 +94,7 @@ class ProtocolValidationTests(unittest.TestCase):
         for block in (
             "<https://example.org/public-reference>",
             "> ```markdown\n> ## Буквальный текст\n> ```",
+            "Пример разметки: `<span hidden>текст</span>`.",
         ):
             with self.subTest(block=block):
                 markdown = OPERATIONS.replace("## 2.", block + "\n\n## 2.")
@@ -105,11 +106,24 @@ class ProtocolValidationTests(unittest.TestCase):
             "```\nПример\n",
             "> ```\n> Пример\n\nТекст после цитаты.\n",
             "> ```\n>     ```\n",
+            "~~~\nПример",
+            "> ~~~\n>",
         ):
             with self.subTest(block=block):
                 result = self.check(WIKI + "\n" + block, "WIKI")
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn("блок кода не закрыт", result.stderr)
+
+    def test_rejects_inline_html_that_can_change_rendered_structure(self):
+        for html in (
+            "<span><h2>Дополнительный раздел</h2></span>",
+            "Исполнитель: <span hidden>Борис</span>.",
+        ):
+            with self.subTest(html=html):
+                markdown = WIKI.replace("Сверка возвратов.", "Сверка возвратов.\n" + html)
+                result = self.check(markdown + "\n" + FINISH, "WIKI", "--require-self-check")
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("HTML", result.stderr)
 
     def test_rejects_g12_header_and_malformed_rows(self):
         for markdown in (
