@@ -177,6 +177,8 @@ class PackageTests(unittest.TestCase):
                 self.assertIsNone(z.testzip())
                 self.assertIn("tests/fixtures/scenarios.json", z.namelist())
                 self.assertIn("tests/expected/scenarios.json", z.namelist())
+                self.assertIn("docs/acceptance/meeting-secretary-1.1.0.md", z.namelist())
+                self.assertIn("skills/meeting-secretary/scripts/validate_protocol.py", z.namelist())
                 self.assertNotIn("plugin.json", z.namelist())
             for line in sums.read_text(encoding="utf-8").splitlines():
                 digest, filename = line.split("  ", 1)

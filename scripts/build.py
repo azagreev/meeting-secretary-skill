@@ -51,7 +51,15 @@ def build(root=ROOT, out=None):
     plugin = out / f"{name}-{version}.zip"
     tests = out / f"{name}-tests-{version}.zip"
     archive(root, plugin, ["plugin.json", ".codex-plugin/plugin.json", "assets", "skills"], prefix=f"{name}/")
-    archive(root, tests, ["tests", "scripts/build.py", "scripts/generate_long_fixture.py", "skills/meeting-secretary/references/acceptance-tests.md", "LICENSE"])
+    archive(root, tests, [
+        "tests",
+        "scripts/build.py",
+        "scripts/generate_long_fixture.py",
+        "skills/meeting-secretary/references/acceptance-tests.md",
+        "skills/meeting-secretary/scripts/validate_protocol.py",
+        "docs/acceptance/meeting-secretary-1.1.0.md",
+        "LICENSE",
+    ])
     checksum = out / "SHA256SUMS"
     checksum.write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in (plugin, tests)), encoding="utf-8", newline="\n")
     return plugin, tests, checksum
