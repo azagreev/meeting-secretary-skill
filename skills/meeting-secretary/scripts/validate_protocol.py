@@ -37,6 +37,10 @@ HEADINGS = {
 }
 TASK_HEADER = "| Задача | Тип (обычная / снятие неопределённости) | Owner | Срок |"
 FINISH = "Протокол готов. Самопроверка пройдена."
+PLAIN_INLINE_HTML = re.compile(
+    r"<br[ \t]*/?>|</?(?:b|code|del|em|i|mark|s|small|span|strong|sub|sup|u)[ \t]*>",
+    re.IGNORECASE | re.ASCII,
+)
 
 
 def valid_task_row(row):
@@ -70,7 +74,8 @@ def outline(lines, tokens):
             index = token.map[0]
             headings.append((index, lines[index]))
         elif token.type == "html_block" or any(
-            child.type == "html_inline" for child in token.children or ()
+            child.type == "html_inline" and not PLAIN_INLINE_HTML.fullmatch(child.content)
+            for child in token.children or ()
         ):
             errors.append("HTML-разметка может скрыть структуру Markdown")
         elif token.type == "fence":

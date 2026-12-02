@@ -125,6 +125,17 @@ class ProtocolValidationTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn("HTML", result.stderr)
 
+    def test_accepts_plain_html_line_breaks_inside_task_cells(self):
+        for line_break in ("<br>", "<br />", "<BR/>"):
+            with self.subTest(line_break=line_break):
+                markdown = OPERATIONS.replace("Сверить A", "Сверить" + line_break + " A")
+                result = self.check(markdown + "\n" + FINISH, "OPERATIONS", "--require-self-check")
+                self.assertEqual(result.returncode, 0, result.stderr)
+        markdown = OPERATIONS.replace("Сверить A", "Сверить<br hidden> A")
+        result = self.check(markdown + "\n" + FINISH, "OPERATIONS", "--require-self-check")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("HTML", result.stderr)
+
     def test_rejects_g12_header_and_malformed_rows(self):
         for markdown in (
             OPERATIONS.replace(TASK_HEADER, "| № | Задача | Тип | Owner | Срок |"),
