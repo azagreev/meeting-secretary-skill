@@ -3,10 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Тег из манифеста, например v1.0.0'
+        description: 'Точный тег версии из plugin.json (формат vX.Y.Z)'
         required: true
         type: string
-        default: 'v1.0.0'
   issues:
     types: [opened]
 permissions:
@@ -57,12 +56,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release already exists; refusing overwrite"
+          if ! release_tags="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name')"; then
+            echo "Could not list existing releases" >&2
             exit 1
           fi
+          while IFS= read -r release_tag; do
+            if [[ "$release_tag" == "$TAG" ]]; then
+              echo "Release already exists; refusing overwrite"
+              exit 1
+            fi
+          done <<< "$release_tags"
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
             echo "Tag already exists; refusing overwrite"
             exit 1
+          else
+            tag_lookup_status=$?
+            if [[ "$tag_lookup_status" -ne 2 ]]; then
+              echo "Could not verify remote tag (git status $tag_lookup_status)" >&2
+              exit 1
+            fi
           fi
           gh release create "$TAG" dist/*.zip dist/SHA256SUMS --target "$GITHUB_SHA" --title "Секретарь FinTech WB $TAG" --notes-file "docs/releases/$TAG.md" --latest
