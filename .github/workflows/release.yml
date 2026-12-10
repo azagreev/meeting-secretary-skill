@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Тег из манифеста, например v1.0.0'
+        description: 'Тег из манифеста, например v1.0.1'
         required: true
         type: string
         default: 'v1.0.1'
