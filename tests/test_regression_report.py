@@ -475,6 +475,21 @@ class CarryOverTests(RootCase):
         (self.reg / "older-codex.md").unlink()
         self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in self.run_check()))
 
+    def test_duplicate_row_in_previous_report_blocks_carry(self):
+        sid = sorted(set(FULL) - self.changed - set(CRIT))[0]
+        self.write_carry()
+        text = (self.reg / "prev-codex.md").read_text(encoding="utf-8")
+        row = f"| {sid} | {FULL[sid]}/{FULL[sid]} | |"
+        text = text.replace(row, f"| {sid} | перенос 0.9.0 | |\n" + row)
+        (self.reg / "prev-codex.md").write_text(text, encoding="utf-8")
+        (self.reg / "older-codex.md").write_text(report("Codex", passing(FULL) | {sid: "0/1"}, version="0.9.0"), encoding="utf-8")
+        self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in self.run_check()))
+
+    def test_earliest_source_counts_for_changed_in(self):
+        sid = self.chain(changed_in=PREV)
+        (self.reg / "prev-codex-b.md").write_text(report("Codex", passing(FULL), version=PREV), encoding="utf-8")
+        self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in self.run_check()))
+
     def test_carried_critical_raw_from_source_version(self):
         sid = self.unchange_critical()
         self.write_carry()

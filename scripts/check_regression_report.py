@@ -130,17 +130,21 @@ def required_runs(expected, version, mode="full"):
 
 def parse_rows(text):
     """Видимые строки сценариев с «прошло/всего»: {ID: (прошло, всего)}; ошибка формата или повтор — (0, 0); строки переноса — в carried_rows."""
-    rows = {}
+    rows, seen = {}, {}
     lines, _ = visible_lines(text)
     for _, line, hidden, _ in lines:
         m = None if hidden else ROW.match(line)
         if not m:
             continue
         sid, cell = m.group(1), m.group(2).split("|")[0]
-        if re.fullmatch(r"\s*перенос \d+\.\d+\.\d+\s*", cell) and sid not in rows:
+        seen[sid] = seen.get(sid, 0) + 1
+        if re.fullmatch(r"\s*перенос \d+\.\d+\.\d+\s*", cell):
             continue
         r = RUNS.fullmatch(cell)
-        rows[sid] = (0, 0) if sid in rows or not r else tuple(map(int, r.groups()))
+        rows[sid] = tuple(map(int, r.groups())) if r else (0, 0)
+    for sid, count in seen.items():
+        if count > 1:
+            rows[sid] = (0, 0)
     return rows
 
 
@@ -250,7 +254,8 @@ def carried_rows(text):
 
 
 def resolve_source(sid, platform, model, version, need, history, depth=0):
-    """Версия, в которой сценарий реально прошёл по порогу, с учётом цепочки переносов; None — перенос невозможен.
+    """Самая ранняя версия, в которой сценарий реально прошёл по порогу (по всем отчётам), с учётом цепочки переносов;
+    None — перенос невозможен. Повтор строки сценария в отчёте — провал.
 
     Все отчёты платформы за версию должны быть той же модели, со строкой sha256 и с прошедшим результатом
     (свежим n/n или переносом из более ранней версии, который сам разрешается).
@@ -275,7 +280,7 @@ def resolve_source(sid, platform, model, version, need, history, depth=0):
             sources.append(src)
         else:
             return None
-    return max(sources, key=version_key)
+    return min(sources, key=version_key)
 
 
 def check_all(root, version, sums):
