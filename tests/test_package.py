@@ -129,6 +129,54 @@ class PackageTests(unittest.TestCase):
         self.assertIn("Правила источника и статуса действуют и для схем процесса", qc)
         self.assertIn("чатовая и файловая версии совпадают", (REFS / "protocol-formats.md").read_text(encoding="utf-8"))
 
+    def _scenario_meta(self):
+        exp = read_json(ROOT / "tests/expected/scenarios.json")["scenarios"]
+        return {k: v for k, v in exp.items() if "kind" in v}
+
+    def test_scenario_traceability(self):
+        corpus = SKILL.read_text(encoding="utf-8") + "".join(p.read_text(encoding="utf-8") for p in REFS.glob("*.md"))
+        turns = {c["id"]: "\n".join(c["turns"]).lower() for c in read_json(ROOT / "tests/fixtures/scenarios.json")["scenarios"]}
+        meta = self._scenario_meta()
+        self.assertGreaterEqual(len(meta), 20)
+        for sid, case in meta.items():
+            self.assertTrue(set(case["kind"].split(",")) <= set("ПНОГР"), sid)
+            self.assertTrue(case.get("group"), sid)
+            self.assertTrue(case.get("rule"), sid)
+            for rule in case["rule"]:
+                self.assertIn(rule, corpus, f"{sid}: {rule}")
+            for quote in re.findall(r"«([^«»]+)»", case["input_description"]):
+                self.assertIn(quote.lower(), turns[sid], f"{sid}: {quote}")
+
+    def test_scenario_coverage_kinds(self):
+        groups = {}
+        for case in self._scenario_meta().values():
+            groups.setdefault(case["group"], set()).update(case["kind"].split(","))
+        for group, kinds in groups.items():
+            self.assertIn("П", kinds, group)
+            self.assertTrue(kinds & {"Н", "О"}, group)
+
+    def test_scenario_consistency(self):
+        expect = {}
+        for sid, case in self._scenario_meta().items():
+            if "pattern" in case:
+                prev = expect.setdefault(case["pattern"], (case["expect"], sid))
+                self.assertEqual(prev[0], case["expect"], f"{sid} vs {prev[1]}: {case['pattern']}")
+
+    def test_critical_scenarios_in_checklist(self):
+        checklist = (ROOT / "tests/manual-regression.md").read_text(encoding="utf-8")
+        for sid, case in self._scenario_meta().items():
+            if case.get("critical"):
+                self.assertIn(f"| ★ {sid} |", checklist, sid)
+
+    def test_rule_placement(self):
+        text = SKILL.read_text(encoding="utf-8")
+        rules, rest = text.split("## ШАГ 1", 1)
+        self.assertIn("гейт не снимает", rules)
+        gate = rest.split("### Gate", 1)[1].split("## ШАГ 2", 1)[0]
+        self.assertIn("Источник неполный", gate)
+        self.assertIn("шаг 1 уже показан — протокол не выдавай", gate)
+        self.assertNotIn("объединять можно, если тип высказывания", text)
+
     def test_protocol_templates(self):
         formats = (REFS / "protocol-formats.md").read_text(encoding="utf-8")
         blocks = dict(re.findall(r"^## (OPERATIONS|WIKI|HYBRID)\n\n```markdown\n(.*?)```", formats, re.M | re.S))
@@ -184,6 +232,8 @@ class PackageTests(unittest.TestCase):
         self.assertNotIn("unittest", publish_runs)
         self.assertIn("author_association == 'OWNER'", jobs["verify"]["if"])
         self.assertIn("github.event.repository.default_branch", jobs["verify"]["if"])
+        verify_runs = " ".join(step.get("run", "") for step in jobs["verify"]["steps"])
+        self.assertIn("Missing regression report", verify_runs)
 
     def test_build_archives(self):
         with tempfile.TemporaryDirectory() as d:
