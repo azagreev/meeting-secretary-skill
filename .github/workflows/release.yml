@@ -88,6 +88,7 @@ jobs:
       - name: Refuse to overwrite an existing release or tag
         run: |
           set -uo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Bad TAG: '$TAG'"; exit 1; }
           for path in "releases/tags/$TAG" "git/ref/tags/$TAG"; do
             if err=$(gh api "repos/$GH_REPO/$path" 2>&1 >/dev/null); then
               echo "Already exists: $path; refusing to publish"
