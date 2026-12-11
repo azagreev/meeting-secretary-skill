@@ -45,7 +45,7 @@ class PackageTests(unittest.TestCase):
     def test_version_headings(self):
         _, version = identity()
         self.assertIn(f"\n# Секретарь FinTech WB — v{version}\n", SKILL.read_text(encoding="utf-8"))
-        self.assertTrue((REFS / "acceptance-tests.md").read_text(encoding="utf-8").startswith(f"# Приёмочные сценарии v{version}\n"))
+        self.assertTrue((ROOT / "tests/acceptance-tests.md").read_text(encoding="utf-8").startswith(f"# Приёмочные сценарии v{version}\n"))
         for path in ("tests/fixtures/scenarios.json", "tests/expected/scenarios.json"):
             self.assertEqual(read_json(ROOT / path)["version"], version, path)
         self.assertTrue((ROOT / f"docs/releases/v{version}.md").is_file())
@@ -57,6 +57,7 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(meta["name"], SKILL.parent.name)
         self.assertIsInstance(meta["description"], str)
         self.assertTrue(meta["description"].strip())
+        self.assertNotIn("follow-up", meta["description"])
 
     def test_local_references(self):
         for md in [SKILL, *REFS.glob("*.md")]:
@@ -126,7 +127,7 @@ class PackageTests(unittest.TestCase):
         cases = read_json(ROOT / "tests/fixtures/scenarios.json")
         exp = read_json(ROOT / "tests/expected/scenarios.json")
         ids = [case["id"] for case in cases["scenarios"]]
-        catalog = set(re.findall(r"^\| ([GSNDLF]\d\d) \|", (REFS / "acceptance-tests.md").read_text(encoding="utf-8"), re.M))
+        catalog = set(re.findall(r"^\| ([GSNDLF]\d\d) \|", (ROOT / "tests/acceptance-tests.md").read_text(encoding="utf-8"), re.M))
         self.assertTrue(cases["synthetic"])
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(set(ids), catalog)
@@ -154,6 +155,16 @@ class PackageTests(unittest.TestCase):
         self.assertIn("pull_request", ci["on"])
         self.assertIn("workflow_dispatch", release["on"])
         self.assertNotIn("push", release["on"])
+        jobs = release["jobs"]
+        self.assertEqual(set(jobs), {"verify", "publish"})
+        self.assertEqual(jobs["verify"]["permissions"], {"contents": "read"})
+        self.assertEqual(jobs["publish"]["permissions"], {"contents": "write"})
+        self.assertEqual(jobs["publish"]["needs"], "verify")
+        publish_runs = " ".join(step.get("run", "") for step in jobs["publish"]["steps"])
+        self.assertNotIn("pip install", publish_runs)
+        self.assertNotIn("unittest", publish_runs)
+        self.assertIn("author_association == 'OWNER'", jobs["verify"]["if"])
+        self.assertIn("github.event.repository.default_branch", jobs["verify"]["if"])
 
     def test_build_archives(self):
         with tempfile.TemporaryDirectory() as d:
@@ -166,6 +177,12 @@ class PackageTests(unittest.TestCase):
                 self.assertIsNone(z.testzip())
                 entries = collect(ROOT, ["plugin.json", ".codex-plugin/plugin.json", "assets", "skills"])
                 self.assertEqual(z.namelist(), [f"{name}/{r}" for r in entries])
+                skill_files = {r for r in entries if r.startswith("skills/")}
+                self.assertEqual(skill_files, {
+                    "skills/meeting-secretary/SKILL.md",
+                    "skills/meeting-secretary/references/protocol-formats.md",
+                    "skills/meeting-secretary/references/quality-control.md",
+                })
                 for rel in entries:
                     self.assertEqual(z.read(f"{name}/{rel}"), (ROOT / rel).read_bytes())
                     self.assertNotIn("..", PurePosixPath(rel).parts)
@@ -173,6 +190,7 @@ class PackageTests(unittest.TestCase):
                 self.assertIsNone(z.testzip())
                 self.assertIn("tests/fixtures/scenarios.json", z.namelist())
                 self.assertIn("tests/expected/scenarios.json", z.namelist())
+                self.assertIn("tests/acceptance-tests.md", z.namelist())
                 self.assertNotIn("plugin.json", z.namelist())
             for line in sums.read_text(encoding="utf-8").splitlines():
                 digest, filename = line.split("  ", 1)
