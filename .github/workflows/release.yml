@@ -55,10 +55,13 @@ jobs:
                      if head.match((p.read_text(encoding="utf-8").splitlines() or [""])[0])]
           if not reports:
               raise SystemExit(f"Missing regression report for {version} in docs/regression/")
+          ids = {c["id"] for c in json.loads(pathlib.Path("tests/fixtures/scenarios.json").read_text(encoding="utf-8"))["scenarios"]}
           for p in reports:
-              body = p.read_text(encoding="utf-8")
-              if re.search(r"\bFAIL\b|NOT RUN", body):
-                  raise SystemExit(f"Regression report {p} has FAIL or NOT RUN")
+              rows = re.findall(r"^\| (?:★ )?([GSNDLF]\d\d) \| (\d+)/(\d+) \|", p.read_text(encoding="utf-8"), re.M)
+              missing = ids - {r[0] for r in rows}
+              failed = [r[0] for r in rows if int(r[2]) == 0 or r[1] != r[2]]
+              if missing or failed:
+                  raise SystemExit(f"Regression report {p}: missing {sorted(missing)}, not all passed {failed}")
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"tag={tag}\n")
           PY

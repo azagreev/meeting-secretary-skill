@@ -181,6 +181,20 @@ class PackageTests(unittest.TestCase):
         self.assertIn("шаг 1 уже показан — протокол не выдавай", gate)
         self.assertNotIn("объединять можно, если тип высказывания", text)
 
+    def test_release_criterion_and_report_format(self):
+        checklist = (ROOT / "tests/manual-regression.md").read_text(encoding="utf-8")
+        notes = (ROOT / f"docs/releases/v{identity()[1]}.md").read_text(encoding="utf-8")
+        criterion = re.search(r"Критерий выпуска: .*?NOT RUN\.", checklist).group(0)
+        self.assertIn(criterion, notes)
+        critical = sorted(k for k, v in read_json(ROOT / "tests/expected/scenarios.json")["scenarios"].items() if v.get("critical"))
+        self.assertIn("(" + ", ".join(critical) + ")", criterion)
+        head = re.compile(r"# Регрессия 1\.2\.1(?![\d.])")
+        self.assertTrue(head.match("# Регрессия 1.2.1 — Codex, GPT-6, 2026-12-12"))
+        self.assertFalse(head.match("# Регрессия 1.2.10 — Codex"))
+        self.assertIn("# Регрессия <версия плагина> —", checklist)
+        release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertIn('rf"# Регрессия {re.escape(version)}(?![\\d.])"', release)
+
     def test_protocol_templates(self):
         formats = (REFS / "protocol-formats.md").read_text(encoding="utf-8")
         blocks = dict(re.findall(r"^## (OPERATIONS|WIKI|HYBRID)\n\n```markdown\n(.*?)```", formats, re.M | re.S))
