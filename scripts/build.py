@@ -48,6 +48,9 @@ def build(root=ROOT, out=None):
     name, version = identity(root)
     out = Path(out) if out is not None else root / "dist"
     out.mkdir(parents=True, exist_ok=True)
+    # Архивы прошлых версий в той же папке не оставляем: их уже копировали в релиз-кандидат вместе с текущими.
+    for stale in [*out.glob(f"{name}-*.zip"), out / "SHA256SUMS"]:
+        stale.unlink(missing_ok=True)
     plugin = out / f"{name}-{version}.zip"
     tests = out / f"{name}-tests-{version}.zip"
     archive(root, plugin, ["plugin.json", ".codex-plugin/plugin.json", "assets", "skills"], prefix=f"{name}/")

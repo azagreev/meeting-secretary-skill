@@ -4,6 +4,7 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 import sys
+import subprocess
 import tempfile
 import unittest
 from zipfile import ZipFile
@@ -277,6 +278,30 @@ class PackageTests(unittest.TestCase):
         self.assertIn(check, verify_runs)
         self.assertNotIn("Регрессия", " ".join(verify_runs))
         self.assertLess(verify_runs.index("python scripts/build.py"), verify_runs.index(check))
+
+    def test_build_removes_stale_archives(self):
+        # Старые архивы в той же папке однажды попали в релиз-кандидат вместе с текущими.
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "dist"
+            out.mkdir()
+            name, version = identity()
+            stale = [out / f"{name}-0.0.1.zip", out / f"{name}-tests-0.0.1.zip"]
+            for f in stale:
+                f.write_bytes(b"old")
+            (out / "SHA256SUMS").write_text("old\n")
+            a, b, sums = build(out=out)
+            self.assertEqual(sorted(p.name for p in out.iterdir()),
+                             sorted([a.name, b.name, sums.name]))
+            listed = {line.split()[-1] for line in sums.read_text().splitlines() if line.strip()}
+            self.assertEqual(listed, {a.name, b.name})
+
+    def test_no_tracked_archives_of_other_versions(self):
+        # В репозитории не должно быть архивов прошлых версий: в старых тестовых архивах были реальные данные.
+        name, version = identity()
+        tracked = subprocess.run(["git", "ls-files", "*.zip"], cwd=ROOT,
+                                 capture_output=True, text=True).stdout.split()
+        allowed = {f"{name}-{version}.zip", f"{name}-tests-{version}.zip"}
+        self.assertEqual([t for t in tracked if PurePosixPath(t).name not in allowed], [])
 
     def test_build_archives(self):
         with tempfile.TemporaryDirectory() as d:
