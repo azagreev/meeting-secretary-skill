@@ -2,7 +2,7 @@
 
 Единственный источник порогов и требований — tests/expected/scenarios.json:
   "release": {"runs": {"critical": 5, "focus": 3, "other": 1},
-              "platforms": {"Codex": "full", "ChatGPT": "critical"}}
+              "platforms": {"Codex": "full", "ChatGPT": "mandatory"}, "carry_star": false}
   у сценария: "critical": true | "focus": true (★) | "changed_in": "<версия>" (новый или изменённый)
               | "min_runs": N (не меньше N прогонов, например 10 для critical, уже проваливавшегося раньше).
 Перенос: если в release есть "carry_over_from": "<прошлая версия>", строка `| ID | перенос <прошлая версия> |`
@@ -16,7 +16,9 @@
 Отчёт — Markdown в docs/regression/ с первой строкой
   # Регрессия <версия> — <платформа>, <модель>, <дата>
 строкой «Архив плагина: sha256 <64 hex>» и таблицей `| ID | прошло/всего | … |`.
-Режим платформы full — все сценарии каталога по порогам; critical — каждый critical-сценарий хотя бы один раз.
+Режим платформы full — все сценарии каталога по порогам; mandatory — обязательный набор (★ и сценарии с "file": true)
+  по тем же порогам; critical — каждый critical-сценарий хотя бы один раз.
+"carry_star": false в release — ★ (critical или focus) не переносятся никогда (при любой правке навыка).
 Для платформ в режиме full полные ответы critical-сценариев лежат в
 docs/regression/raw/<версия>/<платформа в нижнем регистре>/<ID>-<n>.md.
 
@@ -123,9 +125,16 @@ def required_runs(expected, version, mode="full"):
     scenarios = expected["scenarios"]
     if mode == "critical":
         return {sid: 1 for sid, case in scenarios.items() if case.get("critical")}
-    if mode != "full":
+    if mode not in ("full", "mandatory"):
         raise ValueError(f"неизвестный режим платформы: {mode}")
-    return {sid: max(runs[tier(case, version)], case.get("min_runs", 0)) for sid, case in scenarios.items()}
+    full = {sid: max(runs[tier(case, version)], case.get("min_runs", 0)) for sid, case in scenarios.items()}
+    if mode == "mandatory":
+        return {sid: n for sid, n in full.items() if is_star(scenarios[sid]) or scenarios[sid].get("file")}
+    return full
+
+
+def is_star(case):
+    return bool(case.get("critical") or case.get("focus"))
 
 
 def parse_rows(text):
@@ -290,6 +299,7 @@ def check_all(root, version, sums):
     platforms = expected["release"]["platforms"]
     carry_from = expected["release"].get("carry_over_from")
     rerun_series = set(expected["release"].get("rerun_series", []))
+    no_star_carry = expected["release"].get("carry_star", True) is False
     digest = plugin_sha(sums, version)
     errors, reports, texts, history = [], {}, {}, {}
     for p in sorted((root / "docs/regression").glob("*.md")):
@@ -323,7 +333,7 @@ def check_all(root, version, sums):
             model = next(iter(models))
             for sid, need in required.items():
                 changed = expected["scenarios"][sid].get("changed_in")
-                if changed == version or sid[0] in rerun_series:
+                if changed == version or sid[0] in rerun_series or (no_star_carry and is_star(expected["scenarios"][sid])):
                     continue
                 src = resolve_source(sid, name, model, carry_from, need, history)
                 if src and not (changed and version_key(changed) > version_key(src)):

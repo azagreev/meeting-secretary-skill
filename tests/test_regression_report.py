@@ -22,6 +22,7 @@ EXPECTED = json.loads((ROOT / "tests/expected/scenarios.json").read_text(encodin
 VERSION = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))["version"]
 FULL = required_runs(EXPECTED, VERSION, "full")
 CRIT = required_runs(EXPECTED, VERSION, "critical")
+CHATGPT = required_runs(EXPECTED, VERSION, EXPECTED["release"]["platforms"]["ChatGPT"])
 CATALOG = set(EXPECTED["scenarios"])
 SHA = "a" * 64
 RAW_ANSWER = "Полный ответ модели по сценарию: очистка, вопросы шага 1 и финальная фраза.\n"
@@ -166,6 +167,16 @@ class CheckReportTests(unittest.TestCase):
         self.assertEqual(required_runs(data, VERSION, "full")[sid], data["release"]["runs"]["focus"])
         self.assertEqual(required_runs(data, "99.0.0", "full")[sid], data["release"]["runs"]["other"])
 
+    def test_mandatory_mode_covers_stars_and_files(self):
+        req = required_runs(EXPECTED, VERSION, "mandatory")
+        for sid, case in EXPECTED["scenarios"].items():
+            in_set = bool(case.get("critical") or case.get("focus") or case.get("file"))
+            self.assertEqual(sid in req, in_set, sid)
+            if in_set:
+                self.assertEqual(req[sid], FULL[sid], sid)
+        star = next(k for k, v in EXPECTED["scenarios"].items() if v.get("focus") and not v.get("critical"))
+        self.assertTrue(check_report(table(passing(req) | {star: "1/1"}), req, CATALOG))
+
     def test_bad_mode_raises(self):
         with self.assertRaises(ValueError):
             required_runs(EXPECTED, VERSION, "partial")
@@ -200,7 +211,7 @@ class RootCase(unittest.TestCase):
 
     def write_valid(self):
         (self.reg / "codex.md").write_text(report("Codex", passing(FULL)), encoding="utf-8")
-        (self.reg / "chatgpt.md").write_text(report("ChatGPT", passing(CRIT)), encoding="utf-8")
+        (self.reg / "chatgpt.md").write_text(report("ChatGPT", passing(CHATGPT)), encoding="utf-8")
         raw = self.reg / "raw" / VERSION / "codex"
         raw.mkdir(parents=True)
         for sid in CRIT:
@@ -348,7 +359,9 @@ class CheckAllTests(RootCase):
 
 PREV = EXPECTED["release"].get("carry_over_from")
 RERUN = set(EXPECTED["release"].get("rerun_series", []))
-CHANGED = {sid for sid, v in EXPECTED["scenarios"].items() if v.get("changed_in") == VERSION or sid[0] in RERUN}
+NO_STAR_CARRY = EXPECTED["release"].get("carry_star", True) is False
+CHANGED = {sid for sid, v in EXPECTED["scenarios"].items()
+           if v.get("changed_in") == VERSION or sid[0] in RERUN or (NO_STAR_CARRY and (v.get("critical") or v.get("focus")))}
 BOOSTED = sorted(sid for sid, v in EXPECTED["scenarios"].items() if v.get("min_runs"))
 
 
@@ -362,6 +375,7 @@ class CarryOverTests(RootCase):
         path = self.root / "tests/expected/scenarios.json"
         data = json.loads(path.read_text(encoding="utf-8"))
         data["scenarios"][sid].pop("changed_in", None)
+        data["release"]["carry_star"] = True
         path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         self.changed = CHANGED - {sid}
         return sid
@@ -372,7 +386,7 @@ class CarryOverTests(RootCase):
         (self.reg / "prev-codex.md").write_text(report("Codex", prev, version=PREV), encoding="utf-8")
         counts = rows or {sid: (f"{n}/{n}" if sid in self.changed else f"перенос {PREV}") for sid, n in FULL.items()}
         (self.reg / "codex.md").write_text(report("Codex", counts), encoding="utf-8")
-        (self.reg / "chatgpt.md").write_text(report("ChatGPT", passing(CRIT)), encoding="utf-8")
+        (self.reg / "chatgpt.md").write_text(report("ChatGPT", passing(CHATGPT)), encoding="utf-8")
         for sid in CRIT:
             ver = VERSION if sid in self.changed else PREV
             raw = self.reg / "raw" / ver / "codex"
@@ -418,6 +432,15 @@ class CarryOverTests(RootCase):
         self.write_carry(rows=rows)
         self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in self.run_check()))
 
+    def test_star_cannot_be_carried_when_carry_star_false(self):
+        sid = self.unchange_critical()
+        path = self.root / "tests/expected/scenarios.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["release"]["carry_star"] = False
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        self.write_carry()
+        self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in self.run_check()))
+
     def test_carry_needs_same_model(self):
         self.write_carry()
         text = (self.reg / "prev-codex.md").read_text(encoding="utf-8").replace("GPT-6", "GPT-5", 1)
@@ -433,8 +456,8 @@ class CarryOverTests(RootCase):
     def test_critical_mode_platform_cannot_carry(self):
         sid = self.unchange_critical()
         self.write_carry()
-        (self.reg / "prev-chatgpt.md").write_text(report("ChatGPT", passing(CRIT), version=PREV), encoding="utf-8")
-        (self.reg / "chatgpt.md").write_text(report("ChatGPT", passing(CRIT) | {sid: f"перенос {PREV}"}), encoding="utf-8")
+        (self.reg / "prev-chatgpt.md").write_text(report("ChatGPT", passing(CHATGPT), version=PREV), encoding="utf-8")
+        (self.reg / "chatgpt.md").write_text(report("ChatGPT", passing(CHATGPT) | {sid: f"перенос {PREV}"}), encoding="utf-8")
         self.assertTrue(any(e.startswith(f"chatgpt.md: {sid}: перенос") for e in self.run_check()))
 
     def test_carry_row_with_counts_is_rejected(self):

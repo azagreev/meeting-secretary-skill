@@ -174,7 +174,7 @@ class PackageTests(unittest.TestCase):
                 re.findall(r"^\| (★ )?([GSNDLF]\d\d) \| [^|]+ \| (\d+) \| (\d+|—) \|$", table, re.M)}
         self.assertEqual(set(rows), set(exp["scenarios"]))
         full = required_runs(exp, version, "full")
-        crit = required_runs(exp, version, "critical")
+        crit = required_runs(exp, version, exp["release"]["platforms"]["ChatGPT"])
         for sid, case in exp["scenarios"].items():
             star, codex, chatgpt = rows[sid]
             self.assertEqual(bool(star), bool(case.get("critical") or case.get("focus")), sid)
@@ -182,7 +182,8 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(chatgpt, str(crit[sid]) if sid in crit else "—", sid)
             if "kind" in case:
                 self.assertTrue(case.get("changed_in"), sid)
-        critical = ", ".join(sorted(crit))
+        critical = ", ".join(sorted(sid for sid, case in exp["scenarios"].items() if case.get("critical")))
+        files = ", ".join(sorted(sid for sid, case in exp["scenarios"].items() if case.get("file")))
         runs = exp["release"]["runs"]
         notes = (ROOT / f"docs/releases/v{version}.md").read_text(encoding="utf-8")
         criterion = re.search(r"^4\. (Критерий выпуска .*)$", checklist, re.M).group(1)
@@ -191,6 +192,10 @@ class PackageTests(unittest.TestCase):
         self.assertIn(f"{runs['focus']} из {runs['focus']}, прочие {runs['other']} из {runs['other']}", criterion)
         for platform in exp["release"]["platforms"]:
             self.assertIn(platform, criterion)
+        if "mandatory" in exp["release"]["platforms"].values():
+            self.assertIn(f"файловые сценарии (`file`: {files})", criterion)
+        if exp["release"].get("carry_star") is False:
+            self.assertIn("★ не переносятся", criterion)
         boosted = ", ".join(sid for sid, case in sorted(exp["scenarios"].items()) if case.get("min_runs"))
         if boosted:
             self.assertIn(f"`min_runs` ({boosted} —", criterion)
@@ -198,7 +203,7 @@ class PackageTests(unittest.TestCase):
         if exp["release"].get("carry_over_from"):
             self.assertIn(f"изменённых и затронутых изменёнными правилами ({changed})", criterion)
             if exp["release"].get("rerun_series"):
-                self.assertIn(f"кроме серий {' и '.join(exp['release']['rerun_series'])}", criterion)
+                self.assertIn(f"серий {' и '.join(exp['release']['rerun_series'])}", criterion)
 
     def test_rule_placement(self):
         text = SKILL.read_text(encoding="utf-8")
