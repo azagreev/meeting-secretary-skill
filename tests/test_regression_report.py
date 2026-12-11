@@ -339,15 +339,27 @@ BOOSTED = sorted(sid for sid, v in EXPECTED["scenarios"].items() if v.get("min_r
 
 @unittest.skipUnless(PREV, "перенос не настроен в release.carry_over_from")
 class CarryOverTests(RootCase):
+    changed = CHANGED
+
+    def unchange_critical(self):
+        """Во временных данных один critical-сценарий объявить неизменённым, чтобы проверить его перенос."""
+        sid = sorted(CRIT)[0]
+        path = self.root / "tests/expected/scenarios.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["scenarios"][sid].pop("changed_in", None)
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        self.changed = CHANGED - {sid}
+        return sid
+
     def write_carry(self, prev_counts=None, rows=None):
         """Прошлый отчёт Codex (все прошли по порогу текущей версии) и новый: перенос для неизменённых."""
         prev = prev_counts or passing(FULL)
         (self.reg / "prev-codex.md").write_text(report("Codex", prev, version=PREV), encoding="utf-8")
-        counts = rows or {sid: (f"{n}/{n}" if sid in CHANGED else f"перенос {PREV}") for sid, n in FULL.items()}
+        counts = rows or {sid: (f"{n}/{n}" if sid in self.changed else f"перенос {PREV}") for sid, n in FULL.items()}
         (self.reg / "codex.md").write_text(report("Codex", counts), encoding="utf-8")
         (self.reg / "chatgpt.md").write_text(report("ChatGPT", passing(CRIT)), encoding="utf-8")
         for sid in CRIT:
-            ver = VERSION if sid in CHANGED else PREV
+            ver = VERSION if sid in self.changed else PREV
             raw = self.reg / "raw" / ver / "codex"
             raw.mkdir(parents=True, exist_ok=True)
             for n in range(1, FULL[sid] + 1):
@@ -359,17 +371,17 @@ class CarryOverTests(RootCase):
 
     def test_changed_scenario_cannot_be_carried(self):
         sid = sorted(CHANGED)[0]
-        rows = {k: (f"перенос {PREV}" if k == sid or k not in CHANGED else f"{n}/{n}") for k, n in FULL.items()}
+        rows = {k: (f"перенос {PREV}" if k == sid or k not in self.changed else f"{n}/{n}") for k, n in FULL.items()}
         self.write_carry(rows=rows)
         self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in self.run_check()))
 
     def test_failed_in_previous_cannot_be_carried(self):
-        sid = sorted(set(FULL) - CHANGED)[0]
+        sid = sorted(set(FULL) - self.changed)[0]
         self.write_carry(prev_counts=passing(FULL) | {sid: f"{FULL[sid] - 1}/{FULL[sid]}" if FULL[sid] > 1 else "0/1"})
         self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in self.run_check()))
 
     def test_too_few_previous_runs_cannot_be_carried(self):
-        sid = next(k for k in sorted(set(CRIT) - CHANGED))
+        sid = self.unchange_critical()
         self.write_carry(prev_counts=passing(FULL) | {sid: "1/1"})
         self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in self.run_check()))
 
@@ -384,15 +396,49 @@ class CarryOverTests(RootCase):
         (self.reg / "prev-codex.md").write_text(text, encoding="utf-8")
         self.assertTrue(any(e.startswith("codex.md:") and "перенос" in e for e in self.run_check()))
 
+    def test_carry_needs_same_model(self):
+        self.write_carry()
+        text = (self.reg / "prev-codex.md").read_text(encoding="utf-8").replace("GPT-6", "GPT-5", 1)
+        (self.reg / "prev-codex.md").write_text(text, encoding="utf-8")
+        self.assertTrue(any(e.startswith("codex.md:") and "перенос" in e for e in self.run_check()))
+
+    def test_previous_report_needs_sha_line(self):
+        self.write_carry()
+        text = (self.reg / "prev-codex.md").read_text(encoding="utf-8").replace("Архив плагина:", "Архив:", 1)
+        (self.reg / "prev-codex.md").write_text(text, encoding="utf-8")
+        self.assertTrue(any(e.startswith("codex.md:") and "перенос" in e for e in self.run_check()))
+
+    def test_critical_mode_platform_cannot_carry(self):
+        sid = self.unchange_critical()
+        self.write_carry()
+        (self.reg / "prev-chatgpt.md").write_text(report("ChatGPT", passing(CRIT), version=PREV), encoding="utf-8")
+        (self.reg / "chatgpt.md").write_text(report("ChatGPT", passing(CRIT) | {sid: f"перенос {PREV}"}), encoding="utf-8")
+        self.assertTrue(any(e.startswith(f"chatgpt.md: {sid}: перенос") for e in self.run_check()))
+
+    def test_carry_row_with_counts_is_rejected(self):
+        self.write_carry()
+        sid = sorted(set(FULL) - self.changed)[0]
+        text = (self.reg / "codex.md").read_text(encoding="utf-8").replace(f"| {sid} | перенос {PREV} | |", f"| {sid} | перенос {PREV} | 0/1 |")
+        (self.reg / "codex.md").write_text(text, encoding="utf-8")
+        self.assertTrue(any(e.startswith(f"codex.md: {sid}: в строке переноса") for e in self.run_check()))
+
+    def test_second_report_with_fresh_runs_needs_fresh_raw(self):
+        sid = self.unchange_critical()
+        self.write_carry()
+        fresh = {k: (f"{n}/{n}" if k in self.changed or k == sid else f"перенос {PREV}") for k, n in FULL.items()}
+        (self.reg / "codex-b.md").write_text(report("Codex", fresh), encoding="utf-8")
+        self.assertTrue(any(f"raw/{VERSION}/codex/{sid}-1.md" in e for e in self.run_check()))
+
     def test_carry_from_other_version_is_malformed(self):
-        sid = sorted(set(FULL) - CHANGED)[0]
-        rows = {k: (f"{n}/{n}" if k in CHANGED else f"перенос {PREV}") for k, n in FULL.items()} | {sid: "перенос 0.9.0"}
+        sid = sorted(set(FULL) - self.changed)[0]
+        rows = {k: (f"{n}/{n}" if k in self.changed else f"перенос {PREV}") for k, n in FULL.items()} | {sid: "перенос 0.9.0"}
         self.write_carry(rows=rows)
         self.assertTrue(any(e.startswith(f"codex.md: {sid}: вместо") for e in self.run_check()))
 
     def test_carried_critical_needs_previous_raw_answers(self):
+        sid = self.unchange_critical()
         self.write_carry()
-        sid = sorted(set(CRIT) - CHANGED)[0]
+        self.assertEqual(self.run_check(), [])
         (self.reg / "raw" / PREV / "codex" / f"{sid}-1.md").unlink()
         self.assertTrue(any(f"raw/{PREV}/codex/{sid}-1.md" in e for e in self.run_check()))
 

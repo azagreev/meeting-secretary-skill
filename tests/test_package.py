@@ -196,7 +196,7 @@ class PackageTests(unittest.TestCase):
             self.assertIn(f"`min_runs` ({boosted} —", criterion)
         changed = ", ".join(sid for sid, case in sorted(exp["scenarios"].items()) if case.get("changed_in") == version)
         if exp["release"].get("carry_over_from"):
-            self.assertIn(f"кроме изменённых ({changed})", criterion)
+            self.assertIn(f"кроме изменённых и затронутых изменёнными правилами ({changed})", criterion)
 
     def test_rule_placement(self):
         text = SKILL.read_text(encoding="utf-8")

@@ -6,8 +6,9 @@
   у сценария: "critical": true | "focus": true (★) | "changed_in": "<версия>" (новый или изменённый)
               | "min_runs": N (не меньше N прогонов, например 10 для critical, уже проваливавшегося раньше).
 Перенос: если в release есть "carry_over_from": "<прошлая версия>", строка `| ID | перенос <прошлая версия> |`
-  засчитывается, только когда сценарий не изменён в текущей версии (changed_in) и в отчёте той же платформы
-  за прошлую версию у него прошли все прогоны и их не меньше порога текущей версии. Полные ответы для
+  засчитывается, только когда платформа в режиме full, сценарий не изменён в текущей версии (changed_in),
+  во всех отчётах той же платформы и той же модели (поле модели в заголовке совпадает дословно) за прошлую
+  версию у него прошли все прогоны и их не меньше порога текущей версии, и в прошлых отчётах есть строка sha256. Полные ответы для
   перенесённых critical-сценариев берутся из docs/regression/raw/<прошлая версия>/.
 
 Отчёт — Markdown в docs/regression/ с первой строкой
@@ -33,6 +34,12 @@ PIPELESS = re.compile(r"^\s*(?:★\s*)?\**[GSNDLFГСНДЛФ]\s*\d\d\b.*\|")
 RUNS = re.compile(r"\s*(\d+)/(\d+)\s*")
 SHA = re.compile(r"^Архив плагина: sha256 ([0-9a-f]{64})\s*$")
 MIN_RAW_CHARS = 20
+
+
+def header_model(first_line):
+    """Модель из заголовка отчёта (поле между платформой и датой)."""
+    m = re.fullmatch(r"# Регрессия \S+ — [^,]+, (.+), \d{4}-\d{2}-\d{2}\s*", first_line)
+    return m.group(1).strip() if m else None
 
 
 def header_platform(first_line, version):
@@ -171,6 +178,8 @@ def check_report(text, required, catalog, carry=None, carry_from=None):
             errors.append(f"{sid}: нет в каталоге сценариев")
             continue
         if carry_from and cells[0].strip() == f"перенос {carry_from}":
+            if any(RUNS.fullmatch(c) for c in cells[1:]):
+                errors.append(f"{sid}: в строке переноса не должно быть «прошло/всего»")
             if sid not in carry:
                 errors.append(f"{sid}: перенос из {carry_from} не допускается (сценарий изменён или в {carry_from} не прошёл все прогоны по порогу)")
             continue
@@ -230,7 +239,7 @@ def check_all(root, version, sums):
         platform = header_platform(lines[0] if lines else "", version)
         old = header_platform(lines[0] if lines else "", carry_from) if carry_from else None
         if old:
-            previous.setdefault(old, []).append(text)
+            previous.setdefault(old, []).append((header_model(lines[0]), text))
         if platform:
             reports.setdefault(platform, []).append(p)
             texts[p] = text
@@ -245,18 +254,23 @@ def check_all(root, version, sums):
             continue
         required = required_runs(expected, version, mode)
         carry = set()
-        if previous.get(name):
-            old_rows = [parse_rows(t) for t in previous[name]]
+        models = {header_model(texts[p].splitlines()[0]) for p in found}
+        old_reports = previous.get(name, [])
+        old_ok = (mode == "full" and old_reports and len(models) == 1
+                  and all(model in models and plugin_sha_line(t, [], "") for model, t in old_reports))
+        if old_ok:
+            old_rows = [parse_rows(t) for _, t in old_reports]
             for sid, need in required.items():
                 if expected["scenarios"][sid].get("changed_in") == version:
                     continue
                 results = [rows.get(sid) for rows in old_rows if sid in rows]
                 if results and all(r[1] > 0 and r[0] == r[1] and r[1] >= need for r in results):
                     carry.add(sid)
-        carried = set()
+        carried = None
         for p in found:
             text = texts[p]
-            carried |= {sid for sid in carry if f"перенос {carry_from}" in text and sid in parse_carried(text, carry_from)}
+            mine = parse_carried(text, carry_from) if carry_from else set()
+            carried = mine if carried is None else carried & mine
             errors += [f"{p.name}: {e}" for e in check_report(text, required, catalog, carry, carry_from)]
             sha = plugin_sha_line(text, errors, p.name)
             if sha and sha != digest:
@@ -264,7 +278,7 @@ def check_all(root, version, sums):
         if mode == "full":
             for sid, case in sorted(expected["scenarios"].items()):
                 if case.get("critical"):
-                    raw = root / "docs/regression/raw" / (carry_from if sid in carried else version) / name.lower()
+                    raw = root / "docs/regression/raw" / (carry_from if sid in (carried or set()) else version) / name.lower()
                     for n in range(1, required[sid] + 1):
                         f = raw / f"{sid}-{n}.md"
                         if not f.is_file():
