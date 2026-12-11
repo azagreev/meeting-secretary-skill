@@ -136,6 +136,7 @@ class PackageTests(unittest.TestCase):
     def test_scenario_traceability(self):
         corpus = SKILL.read_text(encoding="utf-8") + "".join(p.read_text(encoding="utf-8") for p in REFS.glob("*.md"))
         turns = {c["id"]: "\n".join(c["turns"]).lower() for c in read_json(ROOT / "tests/fixtures/scenarios.json")["scenarios"]}
+        catalog = (ROOT / "tests/acceptance-tests.md").read_text(encoding="utf-8")
         meta = self._scenario_meta()
         self.assertGreaterEqual(len(meta), 20)
         for sid, case in meta.items():
@@ -146,6 +147,7 @@ class PackageTests(unittest.TestCase):
                 self.assertIn(rule, corpus, f"{sid}: {rule}")
             for quote in re.findall(r"«([^«»]+)»", case["input_description"]):
                 self.assertIn(quote.lower(), turns[sid], f"{sid}: {quote}")
+            self.assertIn(f"| {sid} | {case['input_description']} | {case['criteria']} |", catalog, sid)
 
     def test_scenario_coverage_kinds(self):
         groups = {}
@@ -164,13 +166,15 @@ class PackageTests(unittest.TestCase):
 
     def test_critical_scenarios_in_checklist(self):
         checklist = (ROOT / "tests/manual-regression.md").read_text(encoding="utf-8")
-        for sid, case in self._scenario_meta().items():
+        exp = read_json(ROOT / "tests/expected/scenarios.json")["scenarios"]
+        for sid, case in exp.items():
             if case.get("critical"):
                 self.assertIn(f"| ★ {sid} |", checklist, sid)
 
     def test_rule_placement(self):
         text = SKILL.read_text(encoding="utf-8")
-        rules, rest = text.split("## ШАГ 1", 1)
+        rules = text.split("## 2.", 1)[0]
+        rest = text.split("## ШАГ 1", 1)[1]
         self.assertIn("гейт не снимает", rules)
         gate = rest.split("### Gate", 1)[1].split("## ШАГ 2", 1)[0]
         self.assertIn("Источник неполный", gate)

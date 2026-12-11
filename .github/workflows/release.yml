@@ -50,10 +50,15 @@ jobs:
           if not pathlib.Path(f"docs/releases/{tag}.md").is_file():
               raise SystemExit("Missing release notes")
           version = manifest["version"]
+          head = re.compile(rf"# Регрессия {re.escape(version)}(?![\d.])")
           reports = [p for p in pathlib.Path("docs/regression").glob("*.md")
-                     if version in (p.read_text(encoding="utf-8").splitlines() or [""])[0]]
+                     if head.match((p.read_text(encoding="utf-8").splitlines() or [""])[0])]
           if not reports:
               raise SystemExit(f"Missing regression report for {version} in docs/regression/")
+          for p in reports:
+              body = p.read_text(encoding="utf-8")
+              if re.search(r"\bFAIL\b|NOT RUN", body):
+                  raise SystemExit(f"Regression report {p} has FAIL or NOT RUN")
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"tag={tag}\n")
           PY
