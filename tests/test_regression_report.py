@@ -148,7 +148,7 @@ class CheckReportTests(unittest.TestCase):
         self.assertTrue(self.errors(passing(CRIT) | {OTHER: "0/1"}, CRIT))
 
     def test_changed_in_previous_version_falls_back(self):
-        sid = next(k for k, v in EXPECTED["scenarios"].items() if v.get("changed_in") and not v.get("focus") and not v.get("critical"))
+        sid = next(k for k, v in EXPECTED["scenarios"].items() if v.get("changed_in") == VERSION and not v.get("focus") and not v.get("critical") and not v.get("min_runs"))
         self.assertEqual(required_runs(EXPECTED, VERSION, "full")[sid], EXPECTED["release"]["runs"]["focus"])
         self.assertEqual(required_runs(EXPECTED, "99.0.0", "full")[sid], EXPECTED["release"]["runs"]["other"])
 
@@ -168,7 +168,9 @@ class CheckReportTests(unittest.TestCase):
                 self.assertIsNone(header_platform(head, VERSION))
 
 
-class CheckAllTests(unittest.TestCase):
+class RootCase(unittest.TestCase):
+    """Временный корень репозитория с данными релиза и SHA256SUMS."""
+
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
         (self.root / "tests/expected").mkdir(parents=True)
@@ -194,6 +196,8 @@ class CheckAllTests(unittest.TestCase):
     def run_check(self):
         return check_all(self.root, VERSION, self.sums)
 
+
+class CheckAllTests(RootCase):
     def test_no_reports_blocks_release(self):
         errors = self.run_check()
         self.assertIn(f"нет отчёта регрессии {VERSION} для Codex", errors)
@@ -326,6 +330,81 @@ class CheckAllTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
             main(["--root", str(self.root)])
         self.assertNotEqual(cm.exception.code, 0)
+
+
+PREV = EXPECTED["release"].get("carry_over_from")
+CHANGED = {sid for sid, v in EXPECTED["scenarios"].items() if v.get("changed_in") == VERSION}
+BOOSTED = sorted(sid for sid, v in EXPECTED["scenarios"].items() if v.get("min_runs"))
+
+
+@unittest.skipUnless(PREV, "перенос не настроен в release.carry_over_from")
+class CarryOverTests(RootCase):
+    def write_carry(self, prev_counts=None, rows=None):
+        """Прошлый отчёт Codex (все прошли по порогу текущей версии) и новый: перенос для неизменённых."""
+        prev = prev_counts or passing(FULL)
+        (self.reg / "prev-codex.md").write_text(report("Codex", prev, version=PREV), encoding="utf-8")
+        counts = rows or {sid: (f"{n}/{n}" if sid in CHANGED else f"перенос {PREV}") for sid, n in FULL.items()}
+        (self.reg / "codex.md").write_text(report("Codex", counts), encoding="utf-8")
+        (self.reg / "chatgpt.md").write_text(report("ChatGPT", passing(CRIT)), encoding="utf-8")
+        for sid in CRIT:
+            ver = VERSION if sid in CHANGED else PREV
+            raw = self.reg / "raw" / ver / "codex"
+            raw.mkdir(parents=True, exist_ok=True)
+            for n in range(1, FULL[sid] + 1):
+                (raw / f"{sid}-{n}.md").write_text(RAW_ANSWER, encoding="utf-8")
+
+    def test_carry_over_accepted(self):
+        self.write_carry()
+        self.assertEqual(self.run_check(), [])
+
+    def test_changed_scenario_cannot_be_carried(self):
+        sid = sorted(CHANGED)[0]
+        rows = {k: (f"перенос {PREV}" if k == sid or k not in CHANGED else f"{n}/{n}") for k, n in FULL.items()}
+        self.write_carry(rows=rows)
+        self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in self.run_check()))
+
+    def test_failed_in_previous_cannot_be_carried(self):
+        sid = sorted(set(FULL) - CHANGED)[0]
+        self.write_carry(prev_counts=passing(FULL) | {sid: f"{FULL[sid] - 1}/{FULL[sid]}" if FULL[sid] > 1 else "0/1"})
+        self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in self.run_check()))
+
+    def test_too_few_previous_runs_cannot_be_carried(self):
+        sid = next(k for k in sorted(set(CRIT) - CHANGED))
+        self.write_carry(prev_counts=passing(FULL) | {sid: "1/1"})
+        self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in self.run_check()))
+
+    def test_no_previous_report_no_carry(self):
+        self.write_carry()
+        (self.reg / "prev-codex.md").unlink()
+        self.assertTrue(any("перенос" in e for e in self.run_check()))
+
+    def test_previous_report_of_other_platform_does_not_count(self):
+        self.write_carry()
+        text = (self.reg / "prev-codex.md").read_text(encoding="utf-8").replace("— Codex,", "— ChatGPT,", 1)
+        (self.reg / "prev-codex.md").write_text(text, encoding="utf-8")
+        self.assertTrue(any(e.startswith("codex.md:") and "перенос" in e for e in self.run_check()))
+
+    def test_carry_from_other_version_is_malformed(self):
+        sid = sorted(set(FULL) - CHANGED)[0]
+        rows = {k: (f"{n}/{n}" if k in CHANGED else f"перенос {PREV}") for k, n in FULL.items()} | {sid: "перенос 0.9.0"}
+        self.write_carry(rows=rows)
+        self.assertTrue(any(e.startswith(f"codex.md: {sid}: вместо") for e in self.run_check()))
+
+    def test_carried_critical_needs_previous_raw_answers(self):
+        self.write_carry()
+        sid = sorted(set(CRIT) - CHANGED)[0]
+        (self.reg / "raw" / PREV / "codex" / f"{sid}-1.md").unlink()
+        self.assertTrue(any(f"raw/{PREV}/codex/{sid}-1.md" in e for e in self.run_check()))
+
+
+@unittest.skipUnless(BOOSTED, "нет сценариев с min_runs")
+class MinRunsTests(unittest.TestCase):
+    def test_min_runs_raise_threshold(self):
+        sid = BOOSTED[0]
+        need = EXPECTED["scenarios"][sid]["min_runs"]
+        self.assertEqual(FULL[sid], max(need, EXPECTED["release"]["runs"]["critical"]))
+        self.assertTrue(check_report(table(passing(FULL) | {sid: "5/5"}), FULL, CATALOG))
+        self.assertEqual(check_report(table(passing(FULL) | {sid: f"{need}/{need}"}), FULL, CATALOG), [])
 
 
 if __name__ == "__main__":

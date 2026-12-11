@@ -181,7 +181,7 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(int(codex), full[sid], sid)
             self.assertEqual(chatgpt, str(crit[sid]) if sid in crit else "—", sid)
             if "kind" in case:
-                self.assertEqual(case.get("changed_in"), version, sid)
+                self.assertTrue(case.get("changed_in"), sid)
         critical = ", ".join(sorted(crit))
         runs = exp["release"]["runs"]
         notes = (ROOT / f"docs/releases/v{version}.md").read_text(encoding="utf-8")
@@ -191,6 +191,12 @@ class PackageTests(unittest.TestCase):
         self.assertIn(f"{runs['focus']} из {runs['focus']}, прочие {runs['other']} из {runs['other']}", criterion)
         for platform in exp["release"]["platforms"]:
             self.assertIn(platform, criterion)
+        boosted = ", ".join(sid for sid, case in sorted(exp["scenarios"].items()) if case.get("min_runs"))
+        if boosted:
+            self.assertIn(f"`min_runs` ({boosted} —", criterion)
+        changed = ", ".join(sid for sid, case in sorted(exp["scenarios"].items()) if case.get("changed_in") == version)
+        if exp["release"].get("carry_over_from"):
+            self.assertIn(f"кроме изменённых ({changed})", criterion)
 
     def test_rule_placement(self):
         text = SKILL.read_text(encoding="utf-8")

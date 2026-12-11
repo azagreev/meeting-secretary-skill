@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Тег из манифеста, например v1.2.1'
+        description: 'Тег из манифеста, например v1.2.2'
         required: true
         type: string
-        default: 'v1.2.1'
+        default: 'v1.2.2'
   issues:
     types: [opened]
 permissions:
