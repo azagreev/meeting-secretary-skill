@@ -126,6 +126,15 @@ class CheckReportTests(unittest.TestCase):
         text = table(passing(FULL)).replace(f"\n| {OTHER} |", f"\u2028| {OTHER} |")
         self.assertTrue(check_report(text, FULL, CATALOG))
 
+    def test_nested_fence_rows_are_hidden(self):
+        text = table({k: v for k, v in passing(FULL).items() if k != CRITICAL}) + f"````markdown\n```\n| {CRITICAL} | 5/5 | |\n```\n````\n"
+        errors = check_report(text, FULL, CATALOG)
+        self.assertIn(f"{CRITICAL}: нет строки", errors)
+
+    def test_row_in_one_line_comment_is_reported(self):
+        text = f"<!-- | {CRITICAL} | 0/5 | -->\n" + table(passing(FULL))
+        self.assertTrue(any("внутри блока кода или комментария" in e for e in check_report(text, FULL, CATALOG)))
+
     def test_unclosed_block_is_rejected(self):
         for opener in ("```\n", "~~~\n", "<!--\n"):
             with self.subTest(opener=opener):
@@ -333,7 +342,8 @@ class CheckAllTests(RootCase):
 
 
 PREV = EXPECTED["release"].get("carry_over_from")
-CHANGED = {sid for sid, v in EXPECTED["scenarios"].items() if v.get("changed_in") == VERSION}
+RERUN = set(EXPECTED["release"].get("rerun_series", []))
+CHANGED = {sid for sid, v in EXPECTED["scenarios"].items() if v.get("changed_in") == VERSION or sid[0] in RERUN}
 BOOSTED = sorted(sid for sid, v in EXPECTED["scenarios"].items() if v.get("min_runs"))
 
 
@@ -343,7 +353,7 @@ class CarryOverTests(RootCase):
 
     def unchange_critical(self):
         """Во временных данных один critical-сценарий объявить неизменённым, чтобы проверить его перенос."""
-        sid = sorted(CRIT)[0]
+        sid = sorted(k for k in CRIT if k[0] not in RERUN)[0]
         path = self.root / "tests/expected/scenarios.json"
         data = json.loads(path.read_text(encoding="utf-8"))
         data["scenarios"][sid].pop("changed_in", None)
@@ -395,6 +405,13 @@ class CarryOverTests(RootCase):
         text = (self.reg / "prev-codex.md").read_text(encoding="utf-8").replace("— Codex,", "— ChatGPT,", 1)
         (self.reg / "prev-codex.md").write_text(text, encoding="utf-8")
         self.assertTrue(any(e.startswith("codex.md:") and "перенос" in e for e in self.run_check()))
+
+    @unittest.skipUnless(RERUN, "нет rerun_series")
+    def test_rerun_series_cannot_be_carried(self):
+        sid = next(k for k in sorted(FULL) if k[0] in RERUN and EXPECTED["scenarios"][k].get("changed_in") != VERSION)
+        rows = {k: (f"перенос {PREV}" if k == sid or k not in self.changed else f"{n}/{n}") for k, n in FULL.items()}
+        self.write_carry(rows=rows)
+        self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in self.run_check()))
 
     def test_carry_needs_same_model(self):
         self.write_carry()

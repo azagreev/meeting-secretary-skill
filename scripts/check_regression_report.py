@@ -6,7 +6,8 @@
   у сценария: "critical": true | "focus": true (★) | "changed_in": "<версия>" (новый или изменённый)
               | "min_runs": N (не меньше N прогонов, например 10 для critical, уже проваливавшегося раньше).
 Перенос: если в release есть "carry_over_from": "<прошлая версия>", строка `| ID | перенос <прошлая версия> |`
-  засчитывается, только когда платформа в режиме full, сценарий не изменён в текущей версии (changed_in),
+  засчитывается, только когда платформа в режиме full, сценарий не изменён в текущей версии (changed_in)
+  и его серия не указана в release.rerun_series (правка раздела 1 или Gate — серии G и L прогоняются заново),
   во всех отчётах той же платформы и той же модели (поле модели в заголовке совпадает дословно) за прошлую
   версию у него прошли все прогоны и их не меньше порога текущей версии, и в прошлых отчётах есть строка sha256. Полные ответы для
   перенесённых critical-сценариев берутся из docs/regression/raw/<прошлая версия>/.
@@ -30,6 +31,7 @@ import sys
 
 ROW = re.compile(r"^\|\s*(?:★\s*)?([GSNDLF]\d\d)\s*\|(.*)$")
 ID_LIKE = re.compile(r"[GSNDLFГСНДЛФ]\s*\d\d")
+HIDDEN_ROW = re.compile(r"\|\s*(?:★\s*)?[GSNDLFГСНДЛФ]\s*\d\d\s*\|")
 PIPELESS = re.compile(r"^\s*(?:★\s*)?\**[GSNDLFГСНДЛФ]\s*\d\d\b.*\|")
 RUNS = re.compile(r"\s*(\d+)/(\d+)\s*")
 SHA = re.compile(r"^Архив плагина: sha256 ([0-9a-f]{64})\s*$")
@@ -72,18 +74,20 @@ def visible_lines(text):
     for n, line in enumerate(text.split("\n"), 1):
         line = line.rstrip("\r")
         if fence is not None:
-            if line.strip().startswith(fence):
+            if re.fullmatch(rf"\s{{0,3}}{re.escape(fence[0])}{{{len(fence)},}}\s*", line):
                 fence = None
             out.append((n, "", True, line))
             continue
         starts_hidden = comment
-        visible, rest = [], line
+        visible, inside, rest = [], [], line
         while rest:
             if comment:
                 end = rest.find("-->")
                 if end < 0:
+                    inside.append(rest)
                     rest = ""
                 else:
+                    inside.append(rest[:end])
                     comment, rest = False, rest[end + 3:]
             else:
                 start = rest.find("<!--")
@@ -94,11 +98,13 @@ def visible_lines(text):
                     visible.append(rest[:start])
                     comment, rest = True, rest[start + 4:]
         shown = "".join(visible)
-        if not starts_hidden and shown.strip()[:3] in ("```", "~~~"):
-            fence = shown.strip()[:3]
+        opener = None if starts_hidden else re.match(r"\s{0,3}(`{3,}|~{3,})", shown)
+        if opener:
+            fence = opener.group(1)
             out.append((n, "", True, line))
             continue
-        out.append((n, shown, starts_hidden and not shown.strip(), line))
+        hidden_row = HIDDEN_ROW.search(" ".join(inside))
+        out.append((n, "" if hidden_row else shown, bool(hidden_row) or (starts_hidden and not shown.strip()), line))
     return out, fence is not None or comment
 
 
@@ -156,7 +162,7 @@ def check_report(text, required, catalog, carry=None, carry_from=None):
     for n, line, hidden, raw in lines:
         if hidden:
             cell = raw.strip().replace("<!--", "").strip().strip("|").split("|")[0]
-            if "|" in raw and ID_LIKE.match(cell.strip()):
+            if HIDDEN_ROW.search(raw) or ("|" in raw and ID_LIKE.match(cell.strip())):
                 errors.append(f"строка {n}: строка сценария внутри блока кода или комментария")
             continue
         if not line.lstrip().startswith("|"):
@@ -229,6 +235,7 @@ def check_all(root, version, sums):
     catalog = set(expected["scenarios"])
     platforms = expected["release"]["platforms"]
     carry_from = expected["release"].get("carry_over_from")
+    rerun_series = set(expected["release"].get("rerun_series", []))
     digest = plugin_sha(sums, version)
     errors, reports, texts, previous = [], {}, {}, {}
     for p in sorted((root / "docs/regression").glob("*.md")):
@@ -261,7 +268,7 @@ def check_all(root, version, sums):
         if old_ok:
             old_rows = [parse_rows(t) for _, t in old_reports]
             for sid, need in required.items():
-                if expected["scenarios"][sid].get("changed_in") == version:
+                if expected["scenarios"][sid].get("changed_in") == version or sid[0] in rerun_series:
                     continue
                 results = [rows.get(sid) for rows in old_rows if sid in rows]
                 if results and all(r[1] > 0 and r[0] == r[1] and r[1] >= need for r in results):
