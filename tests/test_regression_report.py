@@ -157,9 +157,11 @@ class CheckReportTests(unittest.TestCase):
         self.assertTrue(self.errors(passing(CRIT) | {OTHER: "0/1"}, CRIT))
 
     def test_changed_in_previous_version_falls_back(self):
-        sid = next(k for k, v in EXPECTED["scenarios"].items() if v.get("changed_in") == VERSION and not v.get("focus") and not v.get("critical") and not v.get("min_runs"))
-        self.assertEqual(required_runs(EXPECTED, VERSION, "full")[sid], EXPECTED["release"]["runs"]["focus"])
-        self.assertEqual(required_runs(EXPECTED, "99.0.0", "full")[sid], EXPECTED["release"]["runs"]["other"])
+        data = json.loads(json.dumps(EXPECTED))
+        sid = next(k for k, v in data["scenarios"].items() if not v.get("focus") and not v.get("critical") and not v.get("min_runs"))
+        data["scenarios"][sid]["changed_in"] = VERSION
+        self.assertEqual(required_runs(data, VERSION, "full")[sid], data["release"]["runs"]["focus"])
+        self.assertEqual(required_runs(data, "99.0.0", "full")[sid], data["release"]["runs"]["other"])
 
     def test_bad_mode_raises(self):
         with self.assertRaises(ValueError):
@@ -445,6 +447,47 @@ class CarryOverTests(RootCase):
         fresh = {k: (f"{n}/{n}" if k in self.changed or k == sid else f"перенос {PREV}") for k, n in FULL.items()}
         (self.reg / "codex-b.md").write_text(report("Codex", fresh), encoding="utf-8")
         self.assertTrue(any(f"raw/{VERSION}/codex/{sid}-1.md" in e for e in self.run_check()))
+
+    def chain(self, changed_in=None):
+        """Прошлый отчёт переносит сценарий из ещё более ранней версии 0.9.0, где тот прошёл."""
+        sid = sorted(set(FULL) - self.changed - set(CRIT))[0]
+        if changed_in:
+            path = self.root / "tests/expected/scenarios.json"
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["scenarios"][sid]["changed_in"] = changed_in
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        self.write_carry()
+        prev = passing(FULL) | {sid: "перенос 0.9.0"}
+        (self.reg / "prev-codex.md").write_text(report("Codex", prev, version=PREV), encoding="utf-8")
+        (self.reg / "older-codex.md").write_text(report("Codex", passing(FULL), version="0.9.0"), encoding="utf-8")
+        return sid
+
+    def test_carry_chain_is_resolved(self):
+        self.chain()
+        self.assertEqual(self.run_check(), [])
+
+    def test_carry_chain_broken_by_change_after_source(self):
+        sid = self.chain(changed_in=PREV)
+        self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in self.run_check()))
+
+    def test_carry_chain_needs_older_report(self):
+        sid = self.chain()
+        (self.reg / "older-codex.md").unlink()
+        self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in self.run_check()))
+
+    def test_carried_critical_raw_from_source_version(self):
+        sid = self.unchange_critical()
+        self.write_carry()
+        prev = passing(FULL) | {sid: "перенос 0.9.0"}
+        (self.reg / "prev-codex.md").write_text(report("Codex", prev, version=PREV), encoding="utf-8")
+        (self.reg / "older-codex.md").write_text(report("Codex", passing(FULL), version="0.9.0"), encoding="utf-8")
+        errors = self.run_check()
+        self.assertTrue(any(f"raw/0.9.0/codex/{sid}-1.md" in e for e in errors))
+        raw = self.reg / "raw" / "0.9.0" / "codex"
+        raw.mkdir(parents=True)
+        for n in range(1, FULL[sid] + 1):
+            (raw / f"{sid}-{n}.md").write_text(RAW_ANSWER, encoding="utf-8")
+        self.assertEqual(self.run_check(), [])
 
     def test_carry_from_other_version_is_malformed(self):
         sid = sorted(set(FULL) - self.changed)[0]
