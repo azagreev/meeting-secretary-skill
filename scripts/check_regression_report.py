@@ -12,7 +12,7 @@
 Для платформ в режиме full полные ответы critical-сценариев лежат в
 docs/regression/raw/<версия>/<платформа в нижнем регистре>/<ID>-<n>.md.
 
-Использование: python scripts/check_regression_report.py [--root .] [--version X.Y.Z] [--sums dist/SHA256SUMS]
+Использование: python scripts/check_regression_report.py --sums dist/SHA256SUMS [--root .] [--version X.Y.Z]
 Код возврата 0 — релиз разрешён, 1 — нет; ошибки печатаются построчно.
 """
 import argparse
@@ -21,15 +21,47 @@ import pathlib
 import re
 import sys
 
-ROW = re.compile(r"^\|\s*(?:★\s*)?\**([GSNDLF]\d\d)\**\s*\|(.*)$")
+ROW = re.compile(r"^\|\s*(?:★\s*)?([GSNDLF]\d\d)\s*\|(.*)$")
+ID_LIKE = re.compile(r"[GSNDLFГСНДЛФ]\s*\d\d")
 RUNS = re.compile(r"\s*(\d+)/(\d+)\s*")
-SHA = re.compile(r"^Архив плагина: sha256 ([0-9a-f]{64})\s*$", re.M)
+SHA = re.compile(r"^Архив плагина: sha256 ([0-9a-f]{64})\s*$")
+MIN_RAW_CHARS = 20
 
 
 def header_platform(first_line, version):
-    """Платформа из первой строки отчёта этой версии или None."""
-    m = re.match(rf"# Регрессия {re.escape(version)} — ([^,]+),\s*\S", first_line)
+    """Платформа из первой строки «# Регрессия <версия> — <платформа>, <модель>, <ГГГГ-ММ-ДД>» или None."""
+    m = re.fullmatch(rf"# Регрессия {re.escape(version)} — ([^,]+), ([^,]+), (\d{{4}}-\d{{2}}-\d{{2}})\s*", first_line)
     return m.group(1).strip() if m else None
+
+
+def mentions_version(text, version):
+    """Похоже ли на отчёт этой версии: «Регрессия» и номер версии в первой непустой строке."""
+    line = next((l for l in text.splitlines() if l.strip()), "")
+    return "Регрессия" in line and re.search(rf"(?<![\d.])v?{re.escape(version)}(?![\d.])", line) is not None
+
+
+def visible_lines(text):
+    """Строки вне блоков кода (``` и ~~~) и HTML-комментариев: (номер, строка, скрыта ли)."""
+    fence = None
+    comment = False
+    out = []
+    for n, line in enumerate(text.splitlines(), 1):
+        stripped = line.strip()
+        hidden = fence is not None or comment
+        if fence is None and not comment and stripped[:3] in ("```", "~~~"):
+            fence = stripped[:3]
+            hidden = True
+        elif fence is not None and stripped.startswith(fence):
+            fence = None
+        if not comment and "<!--" in line and "-->" not in line.split("<!--", 1)[1]:
+            comment = True
+            hidden = True
+        elif comment and "-->" in line:
+            comment = False
+        if "<!--" in line and "-->" in line:
+            hidden = True
+        out.append((n, line, hidden))
+    return out, fence is not None or comment
 
 
 def tier(case, version):
@@ -53,13 +85,22 @@ def required_runs(expected, version, mode="full"):
 
 def check_report(text, required, catalog):
     """Ошибки отчёта; пустой список — отчёт проходит."""
-    errors, seen, fenced = [], {}, False
-    for n, line in enumerate(text.splitlines(), 1):
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
+    errors, seen = [], {}
+    lines, unclosed = visible_lines(text)
+    if unclosed:
+        errors.append("незакрытый блок кода или комментарий")
+    for n, line, hidden in lines:
+        if not line.lstrip().startswith("|"):
             continue
-        m = None if fenced else ROW.match(line)
+        first_cell = line.strip().strip("|").split("|")[0]
+        m = ROW.match(line)
+        if hidden:
+            if ID_LIKE.search(first_cell):
+                errors.append(f"строка {n}: строка сценария внутри блока кода или комментария")
+            continue
         if not m:
+            if ID_LIKE.search(first_cell):
+                errors.append(f"строка {n}: строка сценария не в формате «| ID | прошло/всего |»")
             continue
         sid, cells = m.group(1), m.group(2).split("|")
         if sid in seen:
@@ -92,43 +133,65 @@ def plugin_sha(sums_path, version):
     raise SystemExit(f"В {sums_path} нет архива плагина {version}")
 
 
-def check_all(root, version, sums=None):
+def read(path, errors):
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        errors.append(f"{path.name}: файл не в UTF-8")
+        return None
+
+
+def plugin_sha_line(text, errors, name):
+    lines, _ = visible_lines(text)
+    found = [SHA.match(line) for _, line, hidden in lines if not hidden and line.startswith("Архив плагина:")]
+    if len(found) != 1 or not found[0]:
+        errors.append(f"{name}: нужна ровно одна строка «Архив плагина: sha256 <64 hex>» вне блоков кода")
+        return None
+    return found[0].group(1)
+
+
+def check_all(root, version, sums):
     root = pathlib.Path(root)
     expected = json.loads((root / "tests/expected/scenarios.json").read_text(encoding="utf-8"))
     catalog = set(expected["scenarios"])
     platforms = expected["release"]["platforms"]
-    digest = plugin_sha(sums, version) if sums else None
-    reports = {}
+    digest = plugin_sha(sums, version)
+    errors, reports, texts = [], {}, {}
     for p in sorted((root / "docs/regression").glob("*.md")):
-        lines = p.read_text(encoding="utf-8-sig").splitlines()
+        text = read(p, errors)
+        if text is None:
+            continue
+        lines = text.splitlines()
         platform = header_platform(lines[0] if lines else "", version)
         if platform:
-            reports.setdefault(platform.lower(), []).append(p)
-    errors = []
-    known = {name.lower() for name in platforms}
-    for name in sorted(set(reports) - known):
-        errors.append(f"платформа «{name}» не входит в release.platforms")
+            reports.setdefault(platform, []).append(p)
+            texts[p] = text
+        elif mentions_version(text, version):
+            errors.append(f"{p.name}: заголовок не в формате «# Регрессия {version} — <платформа>, <модель>, <ГГГГ-ММ-ДД>»")
+    for name in sorted(set(reports) - set(platforms)):
+        errors.append(f"платформа «{name}» не входит в release.platforms ({', '.join(platforms)})")
     for name, mode in platforms.items():
-        found = reports.get(name.lower(), [])
+        found = reports.get(name, [])
         if not found:
             errors.append(f"нет отчёта регрессии {version} для {name}")
             continue
         required = required_runs(expected, version, mode)
         for p in found:
-            text = p.read_text(encoding="utf-8-sig")
+            text = texts[p]
             errors += [f"{p.name}: {e}" for e in check_report(text, required, catalog)]
-            m = SHA.search(text)
-            if not m:
-                errors.append(f"{p.name}: нет строки «Архив плагина: sha256 …»")
-            elif digest and m.group(1) != digest:
+            sha = plugin_sha_line(text, errors, p.name)
+            if sha and sha != digest:
                 errors.append(f"{p.name}: прогон на другом архиве плагина (sha256 не совпадает со сборкой)")
         if mode == "full":
             raw = root / "docs/regression/raw" / version / name.lower()
             for sid, case in sorted(expected["scenarios"].items()):
                 if case.get("critical"):
                     for n in range(1, required[sid] + 1):
-                        if not (raw / f"{sid}-{n}.md").is_file():
-                            errors.append(f"{name}: нет полного ответа {raw.relative_to(root)}/{sid}-{n}.md")
+                        f = raw / f"{sid}-{n}.md"
+                        if not f.is_file():
+                            errors.append(f"{name}: нет полного ответа {f.relative_to(root)}")
+                        elif len("".join(f.read_text(encoding="utf-8-sig", errors="replace").split())) < MIN_RAW_CHARS:
+                            errors.append(f"{name}: пустой полный ответ {f.relative_to(root)}")
     return errors
 
 
@@ -136,7 +199,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--root", default=".")
     ap.add_argument("--version")
-    ap.add_argument("--sums", help="dist/SHA256SUMS: сверить sha256 архива плагина в отчёте")
+    ap.add_argument("--sums", required=True, help="dist/SHA256SUMS собранной версии: sha256 архива плагина в отчёте сверяется с ним")
     args = ap.parse_args(argv)
     root = pathlib.Path(args.root)
     version = args.version or json.loads((root / "plugin.json").read_text(encoding="utf-8"))["version"]

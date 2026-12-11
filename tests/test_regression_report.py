@@ -9,7 +9,10 @@ import shutil
 import tempfile
 import unittest
 
-from scripts.check_regression_report import check_all, check_report, header_platform, required_runs
+import contextlib
+import io
+
+from scripts.check_regression_report import check_all, check_report, header_platform, main, plugin_sha, required_runs
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED = json.loads((ROOT / "tests/expected/scenarios.json").read_text(encoding="utf-8"))
@@ -18,6 +21,7 @@ FULL = required_runs(EXPECTED, VERSION, "full")
 CRIT = required_runs(EXPECTED, VERSION, "critical")
 CATALOG = set(EXPECTED["scenarios"])
 SHA = "a" * 64
+RAW_ANSWER = "Полный ответ модели по сценарию: очистка, вопросы шага 1 и финальная фраза.\n"
 
 
 def table(counts, star=()):
@@ -90,6 +94,31 @@ class CheckReportTests(unittest.TestCase):
         text = "```markdown\n" + table(passing(FULL)) + "```\n"
         self.assertIn(f"{CRITICAL}: нет строки", check_report(text, FULL, CATALOG))
 
+    def test_hidden_rows_do_not_count_and_are_reported(self):
+        good = table(passing(FULL))
+        hidden = f"| {CRITICAL} | 0/5 | |\n"
+        for name, text in {
+            "tilde fence": good + "~~~\n" + hidden + "~~~\n",
+            "html comment": good + "<!--\n" + hidden + "-->\n",
+        }.items():
+            with self.subTest(name):
+                self.assertTrue(check_report(text, FULL, CATALOG))
+        without = table({k: v for k, v in passing(FULL).items() if k != CRITICAL})
+        text = without + f"<!-- | {CRITICAL} | 5/5 | -->\n"
+        self.assertIn(f"{CRITICAL}: нет строки", check_report(text, FULL, CATALOG))
+
+    def test_unclosed_block_is_rejected(self):
+        for opener in ("```\n", "~~~\n", "<!--\n"):
+            with self.subTest(opener=opener):
+                errors = check_report(table(passing(FULL)) + opener, FULL, CATALOG)
+                self.assertIn("незакрытый блок кода или комментарий", errors)
+
+    def test_id_like_rows_in_other_format_are_rejected(self):
+        good = table(passing(FULL))
+        for row in (f"| **{OTHER}** | 1/1 | |", f"| {OTHER[0]} {OTHER[1:]} | 1/1 | |", "| Г01 | 1/1 | |", f"|{CRITICAL}x | 5/5 | |"):
+            with self.subTest(row=row):
+                self.assertTrue(check_report(good + row + "\n", FULL, CATALOG))
+
     def test_star_and_padding_are_accepted(self):
         text = table(passing(FULL), star=CRIT).replace(f"| {OTHER} | 1/1 |", f"|  {OTHER}  |  1/1  |")
         self.assertEqual(check_report(text, FULL, CATALOG), [])
@@ -104,9 +133,14 @@ class CheckReportTests(unittest.TestCase):
         self.assertEqual(required_runs(EXPECTED, VERSION, "full")[sid], EXPECTED["release"]["runs"]["focus"])
         self.assertEqual(required_runs(EXPECTED, "99.0.0", "full")[sid], EXPECTED["release"]["runs"]["other"])
 
+    def test_bad_mode_raises(self):
+        with self.assertRaises(ValueError):
+            required_runs(EXPECTED, VERSION, "partial")
+
     def test_header_matching(self):
         self.assertEqual(header_platform(f"# Регрессия {VERSION} — Codex, GPT-6, 2026-12-12", VERSION), "Codex")
-        for head in (f"# Регрессия {VERSION}0 — Codex, GPT-6", f"# Регрессия {VERSION}.1 — Codex, GPT-6",
+        for head in (f"# Регрессия {VERSION} — Codex, GPT-6", f"# Регрессия {VERSION} — Codex, GPT-6, 12.12.2026",
+                     f"# Регрессия {VERSION}0 — Codex, GPT-6", f"# Регрессия {VERSION}.1 — Codex, GPT-6",
                      f"# Регрессия {VERSION}-rc1 — Codex, GPT-6", f"# Регрессия {VERSION}", f"# Регрессия v{VERSION} — Codex, GPT-6",
                      f"# Регрессия {VERSION} — Codex"):
             with self.subTest(head=head):
@@ -134,7 +168,7 @@ class CheckAllTests(unittest.TestCase):
         raw.mkdir(parents=True)
         for sid in CRIT:
             for n in range(1, FULL[sid] + 1):
-                (raw / f"{sid}-{n}.md").write_text("ответ", encoding="utf-8")
+                (raw / f"{sid}-{n}.md").write_text(RAW_ANSWER, encoding="utf-8")
 
     def run_check(self):
         return check_all(self.root, VERSION, self.sums)
@@ -178,8 +212,86 @@ class CheckAllTests(unittest.TestCase):
         (self.reg / "other.md").write_text(report("Claude", passing(FULL)), encoding="utf-8")
         self.assertTrue(any("не входит в release.platforms" in e for e in self.run_check()))
 
+    def test_first_report_bad_second_good_blocks(self):
+        self.write_valid()
+        (self.reg / "a-codex-first.md").write_text(report("Codex", passing(FULL) | {CRITICAL: "4/5"}), encoding="utf-8")
+        self.assertTrue(any(e.startswith("a-codex-first.md") for e in self.run_check()))
+
+    def test_near_miss_header_blocks(self):
+        self.write_valid()
+        for head in (f"# Регрессия {VERSION} — Codex, GPT-6", f"# Регрессия v{VERSION} — Codex, GPT-6, 2026-12-12", f"## Регрессия {VERSION}"):
+            with self.subTest(head=head):
+                (self.reg / "near.md").write_text(head + "\n", encoding="utf-8")
+                self.assertTrue(any(e.startswith("near.md: заголовок") for e in self.run_check()))
+
+    def test_other_version_reports_are_ignored(self):
+        self.write_valid()
+        (self.reg / "old.md").write_text(report("Codex", {"G01": "0/1"}, version="1.2.0"), encoding="utf-8")
+        self.assertEqual(self.run_check(), [])
+
+    def test_platform_name_is_case_sensitive(self):
+        self.write_valid()
+        (self.reg / "codex.md").unlink()
+        (self.reg / "codex-lower.md").write_text(report("codex", passing(FULL)), encoding="utf-8")
+        errors = self.run_check()
+        self.assertTrue(any("«codex» не входит" in e for e in errors))
+        self.assertIn(f"нет отчёта регрессии {VERSION} для Codex", errors)
+
+    def test_sha_line_must_be_single_and_visible(self):
+        self.write_valid()
+        base = report("Codex", passing(FULL))
+        line = f"Архив плагина: sha256 {SHA}\n"
+        for name, text in {
+            "duplicate other sha": base + f"Архив плагина: sha256 {'c' * 64}\n",
+            "only inside fence": base.replace(line, "```\n" + line + "```\n"),
+            "only inside comment": base.replace(line, "<!-- " + line.strip() + " -->\n"),
+            "uppercase hex": base.replace(SHA, SHA.upper()),
+            "short sha": base.replace(SHA, SHA[:40]),
+        }.items():
+            with self.subTest(name):
+                (self.reg / "codex.md").write_text(text, encoding="utf-8")
+                self.assertTrue(any("sha256" in e for e in self.run_check()))
+
+    def test_bom_report_is_accepted(self):
+        self.write_valid()
+        (self.reg / "codex.md").write_text(report("Codex", passing(FULL)), encoding="utf-8-sig")
+        self.assertEqual(self.run_check(), [])
+
+    def test_non_utf8_report_is_an_error_not_a_crash(self):
+        self.write_valid()
+        (self.reg / "codex-cp1251.md").write_bytes(report("Codex", passing(FULL)).encode("cp1251"))
+        self.assertTrue(any("не в UTF-8" in e for e in self.run_check()))
+
+    def test_empty_raw_answer_blocks(self):
+        self.write_valid()
+        (self.reg / "raw" / VERSION / "codex" / f"{CRITICAL}-1.md").write_text(" \n\n ответ \n", encoding="utf-8")
+        self.assertTrue(any("пустой полный ответ" in e for e in self.run_check()))
+
+    def test_missing_archive_in_sums_is_an_error(self):
+        self.sums.write_text(f"{'b' * 64}  fintech-wb-secretary-tests-{VERSION}.zip\n")
+        self.write_valid()
+        with self.assertRaises(SystemExit) as cm:
+            plugin_sha(self.sums, VERSION)
+        self.assertIn("нет архива плагина", str(cm.exception.code))
+        with self.assertRaises(SystemExit):
+            self.run_check()
+
     def test_repository_without_report_is_blocked(self):
-        self.assertTrue(check_all(ROOT, "99.0.0"))
+        # В репозитории нет прошедшего отчёта на эту сборку (sha из теста) — релиз заблокирован.
+        self.assertTrue(check_all(ROOT, VERSION, self.sums))
+
+    def test_main_exit_codes(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["--root", str(self.root), "--sums", str(self.sums)]), 1)
+            self.write_valid()
+            self.assertEqual(main(["--root", str(self.root), "--sums", str(self.sums)]), 0)
+        self.assertIn("релиз разрешён", out.getvalue())
+
+    def test_main_requires_sums(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
+            main(["--root", str(self.root)])
+        self.assertNotEqual(cm.exception.code, 0)
 
 
 if __name__ == "__main__":
