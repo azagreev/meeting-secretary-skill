@@ -23,3 +23,18 @@ jobs:
           python scripts/check_regression_report.py --sums dist/SHA256SUMS || rc=$?
           if [ "$rc" -eq 1 ]; then echo "::notice::Отчёт регрессии для текущей версии ещё не готов или не проходит; релиз будет заблокирован"; exit 0; fi
           exit "$rc"
+  denylist:
+    # Реальные имена и названия из встреч не должны попадать в репозиторий ни в одной версии файла.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Search history and archives for denylisted strings
+        env:
+          MS_DENYLIST: ${{ secrets.MS_DENYLIST }}
+        run: python scripts/check_denylist.py
