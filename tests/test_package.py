@@ -250,6 +250,8 @@ class PackageTests(unittest.TestCase):
             self.assertIn("on", data)
             self.assertIn("jobs", data)
         ci = yaml.load((ROOT / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader)
+        dispatch = yaml.load((ROOT / ".github/workflows/release.yml").read_text(), Loader=yaml.BaseLoader)["on"]["workflow_dispatch"]
+        self.assertEqual(dispatch["inputs"]["tag"]["default"], "v" + identity()[1])
         release = yaml.load((ROOT / ".github/workflows/release.yml").read_text(), Loader=yaml.BaseLoader)
         self.assertIn("push", ci["on"])
         self.assertIn("pull_request", ci["on"])

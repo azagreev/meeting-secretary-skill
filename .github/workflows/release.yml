@@ -101,6 +101,11 @@ jobs:
               *) echo "Lookup failed for $path: $err"; exit 1 ;;
             esac
           done
+          drafts=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$TAG\")] | length") || { echo "Release list lookup failed"; exit 1; }
+          if [ "$drafts" != "0" ]; then
+            echo "A release (possibly a draft) for $TAG already exists; refusing to publish"
+            exit 1
+          fi
       - name: Create stable GitHub release and tag
         run: |
           set -euo pipefail

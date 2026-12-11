@@ -18,4 +18,8 @@ jobs:
       - run: python scripts/build.py
       - run: cd dist && sha256sum -c SHA256SUMS
       - name: Regression report status (informational)
-        run: python scripts/check_regression_report.py --sums dist/SHA256SUMS || echo "::notice::Отчёт регрессии для текущей версии ещё не готов или не проходит; релиз будет заблокирован"
+        run: |
+          rc=0
+          python scripts/check_regression_report.py --sums dist/SHA256SUMS || rc=$?
+          if [ "$rc" -eq 1 ]; then echo "::notice::Отчёт регрессии для текущей версии ещё не готов или не проходит; релиз будет заблокирован"; exit 0; fi
+          exit "$rc"

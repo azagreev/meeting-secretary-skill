@@ -11,6 +11,9 @@ import unittest
 
 import contextlib
 import io
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.check_regression_report import check_all, check_report, header_platform, main, plugin_sha, required_runs
 
