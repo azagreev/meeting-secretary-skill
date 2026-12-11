@@ -16,6 +16,7 @@ docs/regression/raw/<версия>/<платформа в нижнем реги�
 Код возврата 0 — релиз разрешён, 1 — нет; ошибки печатаются построчно.
 """
 import argparse
+import datetime
 import json
 import pathlib
 import re
@@ -23,6 +24,7 @@ import sys
 
 ROW = re.compile(r"^\|\s*(?:★\s*)?([GSNDLF]\d\d)\s*\|(.*)$")
 ID_LIKE = re.compile(r"[GSNDLFГСНДЛФ]\s*\d\d")
+PIPELESS = re.compile(r"^\s*(?:★\s*)?\**[GSNDLFГСНДЛФ]\s*\d\d\b.*\|")
 RUNS = re.compile(r"\s*(\d+)/(\d+)\s*")
 SHA = re.compile(r"^Архив плагина: sha256 ([0-9a-f]{64})\s*$")
 MIN_RAW_CHARS = 20
@@ -30,8 +32,14 @@ MIN_RAW_CHARS = 20
 
 def header_platform(first_line, version):
     """Платформа из первой строки «# Регрессия <версия> — <платформа>, <модель>, <ГГГГ-ММ-ДД>» или None."""
-    m = re.fullmatch(rf"# Регрессия {re.escape(version)} — ([^,]+), ([^,]+), (\d{{4}}-\d{{2}}-\d{{2}})\s*", first_line)
-    return m.group(1).strip() if m else None
+    m = re.fullmatch(rf"# Регрессия {re.escape(version)} — ([^,]+), (.+), (\d{{4}}-\d{{2}}-\d{{2}})\s*", first_line)
+    if not m:
+        return None
+    try:
+        datetime.date.fromisoformat(m.group(3))
+    except ValueError:
+        return None
+    return m.group(1).strip()
 
 
 def mentions_version(text, version):
@@ -41,26 +49,44 @@ def mentions_version(text, version):
 
 
 def visible_lines(text):
-    """Строки вне блоков кода (``` и ~~~) и HTML-комментариев: (номер, строка, скрыта ли)."""
+    """Строки с вырезанными HTML-комментариями и признаком «скрыта» (внутри ``` / ~~~ или комментария).
+
+    Возвращает ([(номер, видимый текст, скрыта ли, исходная строка)], остался ли незакрытый блок).
+    Строки делятся только по \n, как в Markdown.
+    """
     fence = None
     comment = False
     out = []
-    for n, line in enumerate(text.splitlines(), 1):
-        stripped = line.strip()
-        hidden = fence is not None or comment
-        if fence is None and not comment and stripped[:3] in ("```", "~~~"):
-            fence = stripped[:3]
-            hidden = True
-        elif fence is not None and stripped.startswith(fence):
-            fence = None
-        if not comment and "<!--" in line and "-->" not in line.split("<!--", 1)[1]:
-            comment = True
-            hidden = True
-        elif comment and "-->" in line:
-            comment = False
-        if "<!--" in line and "-->" in line:
-            hidden = True
-        out.append((n, line, hidden))
+    for n, line in enumerate(text.split("\n"), 1):
+        line = line.rstrip("\r")
+        if fence is not None:
+            if line.strip().startswith(fence):
+                fence = None
+            out.append((n, "", True, line))
+            continue
+        starts_hidden = comment
+        visible, rest = [], line
+        while rest:
+            if comment:
+                end = rest.find("-->")
+                if end < 0:
+                    rest = ""
+                else:
+                    comment, rest = False, rest[end + 3:]
+            else:
+                start = rest.find("<!--")
+                if start < 0:
+                    visible.append(rest)
+                    rest = ""
+                else:
+                    visible.append(rest[:start])
+                    comment, rest = True, rest[start + 4:]
+        shown = "".join(visible)
+        if not starts_hidden and shown.strip()[:3] in ("```", "~~~"):
+            fence = shown.strip()[:3]
+            out.append((n, "", True, line))
+            continue
+        out.append((n, shown, starts_hidden and not shown.strip(), line))
     return out, fence is not None or comment
 
 
@@ -89,15 +115,18 @@ def check_report(text, required, catalog):
     lines, unclosed = visible_lines(text)
     if unclosed:
         errors.append("незакрытый блок кода или комментарий")
-    for n, line, hidden in lines:
+    for n, line, hidden, raw in lines:
+        if hidden:
+            cell = raw.strip().replace("<!--", "").strip().strip("|").split("|")[0]
+            if "|" in raw and ID_LIKE.match(cell.strip()):
+                errors.append(f"строка {n}: строка сценария внутри блока кода или комментария")
+            continue
         if not line.lstrip().startswith("|"):
+            if PIPELESS.match(line):
+                errors.append(f"строка {n}: строка сценария без ведущей «|» — нужен формат «| ID | прошло/всего |»")
             continue
         first_cell = line.strip().strip("|").split("|")[0]
         m = ROW.match(line)
-        if hidden:
-            if ID_LIKE.search(first_cell):
-                errors.append(f"строка {n}: строка сценария внутри блока кода или комментария")
-            continue
         if not m:
             if ID_LIKE.search(first_cell):
                 errors.append(f"строка {n}: строка сценария не в формате «| ID | прошло/всего |»")
@@ -143,7 +172,7 @@ def read(path, errors):
 
 def plugin_sha_line(text, errors, name):
     lines, _ = visible_lines(text)
-    found = [SHA.match(line) for _, line, hidden in lines if not hidden and line.startswith("Архив плагина:")]
+    found = [SHA.match(line) for _, line, hidden, _ in lines if not hidden and line.startswith("Архив плагина:")]
     if len(found) != 1 or not found[0]:
         errors.append(f"{name}: нужна ровно одна строка «Архив плагина: sha256 <64 hex>» вне блоков кода")
         return None

@@ -107,6 +107,25 @@ class CheckReportTests(unittest.TestCase):
         text = without + f"<!-- | {CRITICAL} | 5/5 | -->\n"
         self.assertIn(f"{CRITICAL}: нет строки", check_report(text, FULL, CATALOG))
 
+    def test_comment_opened_after_closed_comment_hides_rows(self):
+        text = "<!-- a --> <!--\n" + table(passing(FULL)) + "-->\n"
+        self.assertIn(f"{CRITICAL}: нет строки", check_report(text, FULL, CATALOG))
+
+    def test_comment_in_note_cell_is_accepted(self):
+        text = table(passing(FULL)).replace(f"| {OTHER} | 1/1 | |", f"| {OTHER} | 1/1 | <!-- заметка --> |")
+        self.assertEqual(check_report(text, FULL, CATALOG), [])
+
+    def test_pipeless_rows_are_rejected(self):
+        text = table(passing(FULL)) + f"\nID | Прогоны\n---|---\n{CRITICAL} | 0/5\n"
+        self.assertTrue(any("без ведущей" in e for e in check_report(text, FULL, CATALOG)))
+
+    def test_counts_cell_must_be_only_counts(self):
+        self.assertTrue(self.errors(passing(FULL) | {CRITICAL: "5/5 FAIL"}))
+
+    def test_unicode_line_separator_does_not_split_rows(self):
+        text = table(passing(FULL)).replace(f"\n| {OTHER} |", f"\u2028| {OTHER} |")
+        self.assertTrue(check_report(text, FULL, CATALOG))
+
     def test_unclosed_block_is_rejected(self):
         for opener in ("```\n", "~~~\n", "<!--\n"):
             with self.subTest(opener=opener):
@@ -139,7 +158,9 @@ class CheckReportTests(unittest.TestCase):
 
     def test_header_matching(self):
         self.assertEqual(header_platform(f"# Регрессия {VERSION} — Codex, GPT-6, 2026-12-12", VERSION), "Codex")
+        self.assertEqual(header_platform(f"# Регрессия {VERSION} — Codex, GPT-6, reasoning high, 2026-12-12", VERSION), "Codex")
         for head in (f"# Регрессия {VERSION} — Codex, GPT-6", f"# Регрессия {VERSION} — Codex, GPT-6, 12.12.2026",
+                     f"# Регрессия {VERSION} — Codex, GPT-6, 9999-99-99",
                      f"# Регрессия {VERSION}0 — Codex, GPT-6", f"# Регрессия {VERSION}.1 — Codex, GPT-6",
                      f"# Регрессия {VERSION}-rc1 — Codex, GPT-6", f"# Регрессия {VERSION}", f"# Регрессия v{VERSION} — Codex, GPT-6",
                      f"# Регрессия {VERSION} — Codex"):
@@ -217,6 +238,11 @@ class CheckAllTests(unittest.TestCase):
         (self.reg / "a-codex-first.md").write_text(report("Codex", passing(FULL) | {CRITICAL: "4/5"}), encoding="utf-8")
         self.assertTrue(any(e.startswith("a-codex-first.md") for e in self.run_check()))
 
+    def test_bad_report_sorted_last_blocks(self):
+        self.write_valid()
+        (self.reg / "zz-codex-last.md").write_text(report("Codex", passing(FULL) | {CRITICAL: "4/5"}), encoding="utf-8")
+        self.assertTrue(any(e.startswith("zz-codex-last.md") for e in self.run_check()))
+
     def test_near_miss_header_blocks(self):
         self.write_valid()
         for head in (f"# Регрессия {VERSION} — Codex, GPT-6", f"# Регрессия v{VERSION} — Codex, GPT-6, 2026-12-12", f"## Регрессия {VERSION}"):
@@ -261,6 +287,14 @@ class CheckAllTests(unittest.TestCase):
         self.write_valid()
         (self.reg / "codex-cp1251.md").write_bytes(report("Codex", passing(FULL)).encode("cp1251"))
         self.assertTrue(any("не в UTF-8" in e for e in self.run_check()))
+
+    def test_raw_answer_length_boundary(self):
+        self.write_valid()
+        f = self.reg / "raw" / VERSION / "codex" / f"{CRITICAL}-1.md"
+        f.write_text("я" * 19, encoding="utf-8")
+        self.assertTrue(any("пустой полный ответ" in e for e in self.run_check()))
+        f.write_text("я" * 20, encoding="utf-8")
+        self.assertEqual(self.run_check(), [])
 
     def test_empty_raw_answer_blocks(self):
         self.write_valid()
