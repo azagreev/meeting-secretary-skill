@@ -56,12 +56,19 @@ jobs:
           if not reports:
               raise SystemExit(f"Missing regression report for {version} in docs/regression/")
           ids = {c["id"] for c in json.loads(pathlib.Path("tests/fixtures/scenarios.json").read_text(encoding="utf-8"))["scenarios"]}
+          expected = json.loads(pathlib.Path("tests/expected/scenarios.json").read_text(encoding="utf-8"))["scenarios"]
+          starred = set(re.findall(r"^\| ★ ([GSNDLF]\d\d) \|", pathlib.Path("tests/manual-regression.md").read_text(encoding="utf-8"), re.M))
+          def required(sid):
+              case = expected.get(sid, {})
+              if case.get("critical"):
+                  return 5
+              return 3 if sid in starred or "kind" in case else 1
           for p in reports:
               rows = re.findall(r"^\| (?:★ )?([GSNDLF]\d\d) \| (\d+)/(\d+) \|", p.read_text(encoding="utf-8"), re.M)
               missing = ids - {r[0] for r in rows}
-              failed = [r[0] for r in rows if int(r[2]) == 0 or r[1] != r[2]]
+              failed = [r[0] for r in rows if r[1] != r[2] or int(r[2]) < required(r[0])]
               if missing or failed:
-                  raise SystemExit(f"Regression report {p}: missing {sorted(missing)}, not all passed {failed}")
+                  raise SystemExit(f"Regression report {p}: missing {sorted(missing)}, not passed or too few runs {failed}")
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"tag={tag}\n")
           PY
