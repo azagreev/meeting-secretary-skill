@@ -17,3 +17,5 @@ jobs:
       - run: python -m unittest discover -s tests -p 'test_*.py' -v
       - run: python scripts/build.py
       - run: cd dist && sha256sum -c SHA256SUMS
+      - name: Regression report status (informational)
+        run: python scripts/check_regression_report.py --sums dist/SHA256SUMS || echo "::notice::Отчёт регрессии для текущей версии ещё не готов или не проходит; релиз будет заблокирован"

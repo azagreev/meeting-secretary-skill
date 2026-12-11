@@ -49,26 +49,6 @@ jobs:
               raise SystemExit("Requested stable tag must match plugin.json")
           if not pathlib.Path(f"docs/releases/{tag}.md").is_file():
               raise SystemExit("Missing release notes")
-          version = manifest["version"]
-          head = re.compile(rf"# Регрессия {re.escape(version)}(?![\d.])")
-          reports = [p for p in pathlib.Path("docs/regression").glob("*.md")
-                     if head.match((p.read_text(encoding="utf-8").splitlines() or [""])[0])]
-          if not reports:
-              raise SystemExit(f"Missing regression report for {version} in docs/regression/")
-          ids = {c["id"] for c in json.loads(pathlib.Path("tests/fixtures/scenarios.json").read_text(encoding="utf-8"))["scenarios"]}
-          expected = json.loads(pathlib.Path("tests/expected/scenarios.json").read_text(encoding="utf-8"))["scenarios"]
-          starred = set(re.findall(r"^\| ★ ([GSNDLF]\d\d) \|", pathlib.Path("tests/manual-regression.md").read_text(encoding="utf-8"), re.M))
-          def required(sid):
-              case = expected.get(sid, {})
-              if case.get("critical"):
-                  return 5
-              return 3 if sid in starred or "kind" in case else 1
-          for p in reports:
-              rows = re.findall(r"^\| (?:★ )?([GSNDLF]\d\d) \| (\d+)/(\d+) \|", p.read_text(encoding="utf-8"), re.M)
-              missing = ids - {r[0] for r in rows}
-              failed = [r[0] for r in rows if r[1] != r[2] or int(r[2]) < required(r[0])]
-              if missing or failed:
-                  raise SystemExit(f"Regression report {p}: missing {sorted(missing)}, not passed or too few runs {failed}")
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"tag={tag}\n")
           PY
@@ -76,6 +56,8 @@ jobs:
       - run: python -m unittest discover -s tests -p 'test_*.py' -v
       - run: python scripts/build.py
       - run: cd dist && sha256sum -c SHA256SUMS
+      - name: Require passed regression reports for this build
+        run: python scripts/check_regression_report.py --sums dist/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: release-dist

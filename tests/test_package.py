@@ -164,12 +164,33 @@ class PackageTests(unittest.TestCase):
                 prev = expect.setdefault(case["pattern"], (case["expect"], sid))
                 self.assertEqual(prev[0], case["expect"], f"{sid} vs {prev[1]}: {case['pattern']}")
 
-    def test_critical_scenarios_in_checklist(self):
+    def test_checklist_matches_release_data(self):
+        from scripts.check_regression_report import required_runs
+        exp = read_json(ROOT / "tests/expected/scenarios.json")
+        version = identity()[1]
         checklist = (ROOT / "tests/manual-regression.md").read_text(encoding="utf-8")
-        exp = read_json(ROOT / "tests/expected/scenarios.json")["scenarios"]
-        for sid, case in exp.items():
-            if case.get("critical"):
-                self.assertIn(f"| ★ {sid} |", checklist, sid)
+        table = checklist.split("## Сценарии", 1)[1].split("## Фиксация", 1)[0]
+        rows = {sid: (star, codex, chatgpt) for star, sid, codex, chatgpt in
+                re.findall(r"^\| (★ )?([GSNDLF]\d\d) \| [^|]+ \| (\d+) \| (\d+|—) \|$", table, re.M)}
+        self.assertEqual(set(rows), set(exp["scenarios"]))
+        full = required_runs(exp, version, "full")
+        crit = required_runs(exp, version, "critical")
+        for sid, case in exp["scenarios"].items():
+            star, codex, chatgpt = rows[sid]
+            self.assertEqual(bool(star), bool(case.get("critical") or case.get("focus")), sid)
+            self.assertEqual(int(codex), full[sid], sid)
+            self.assertEqual(chatgpt, str(crit[sid]) if sid in crit else "—", sid)
+            if "kind" in case:
+                self.assertEqual(case.get("changed_in"), version, sid)
+        critical = ", ".join(sorted(crit))
+        runs = exp["release"]["runs"]
+        notes = (ROOT / f"docs/releases/v{version}.md").read_text(encoding="utf-8")
+        criterion = re.search(r"^4\. (Критерий выпуска .*)$", checklist, re.M).group(1)
+        self.assertIn(criterion, notes)
+        self.assertIn(f"({critical}) {runs['critical']} из {runs['critical']}", criterion)
+        self.assertIn(f"{runs['focus']} из {runs['focus']}, прочие {runs['other']} из {runs['other']}", criterion)
+        for platform in exp["release"]["platforms"]:
+            self.assertIn(platform, criterion)
 
     def test_rule_placement(self):
         text = SKILL.read_text(encoding="utf-8")
@@ -180,20 +201,6 @@ class PackageTests(unittest.TestCase):
         self.assertIn("Источник неполный", gate)
         self.assertIn("шаг 1 уже показан — протокол не выдавай", gate)
         self.assertNotIn("объединять можно, если тип высказывания", text)
-
-    def test_release_criterion_and_report_format(self):
-        checklist = (ROOT / "tests/manual-regression.md").read_text(encoding="utf-8")
-        notes = (ROOT / f"docs/releases/v{identity()[1]}.md").read_text(encoding="utf-8")
-        criterion = re.search(r"Критерий выпуска: .*?NOT RUN\.", checklist).group(0)
-        self.assertIn(criterion, notes)
-        critical = sorted(k for k, v in read_json(ROOT / "tests/expected/scenarios.json")["scenarios"].items() if v.get("critical"))
-        self.assertIn("(" + ", ".join(critical) + ")", criterion)
-        head = re.compile(r"# Регрессия 1\.2\.1(?![\d.])")
-        self.assertTrue(head.match("# Регрессия 1.2.1 — Codex, GPT-6, 2026-12-12"))
-        self.assertFalse(head.match("# Регрессия 1.2.10 — Codex"))
-        self.assertIn("# Регрессия <версия плагина> —", checklist)
-        release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
-        self.assertIn('rf"# Регрессия {re.escape(version)}(?![\\d.])"', release)
 
     def test_protocol_templates(self):
         formats = (REFS / "protocol-formats.md").read_text(encoding="utf-8")
@@ -250,8 +257,11 @@ class PackageTests(unittest.TestCase):
         self.assertNotIn("unittest", publish_runs)
         self.assertIn("author_association == 'OWNER'", jobs["verify"]["if"])
         self.assertIn("github.event.repository.default_branch", jobs["verify"]["if"])
-        verify_runs = " ".join(step.get("run", "") for step in jobs["verify"]["steps"])
-        self.assertIn("Missing regression report", verify_runs)
+        verify_runs = [step.get("run", "") for step in jobs["verify"]["steps"]]
+        check = "python scripts/check_regression_report.py --sums dist/SHA256SUMS"
+        self.assertIn(check, verify_runs)
+        self.assertNotIn("Регрессия", " ".join(verify_runs))
+        self.assertLess(verify_runs.index("python scripts/build.py"), verify_runs.index(check))
 
     def test_build_archives(self):
         with tempfile.TemporaryDirectory() as d:
