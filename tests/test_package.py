@@ -42,6 +42,14 @@ class PackageTests(unittest.TestCase):
             self.assertTrue(p.is_file())
             self.assertTrue(ET.parse(p).getroot().tag.endswith("svg"))
 
+    def test_version_headings(self):
+        _, version = identity()
+        self.assertIn(f"\n# Секретарь FinTech WB — v{version}\n", SKILL.read_text(encoding="utf-8"))
+        self.assertTrue((REFS / "acceptance-tests.md").read_text(encoding="utf-8").startswith(f"# Приёмочные сценарии v{version}\n"))
+        for path in ("tests/fixtures/scenarios.json", "tests/expected/scenarios.json"):
+            self.assertEqual(read_json(ROOT / path)["version"], version, path)
+        self.assertTrue((ROOT / f"docs/releases/v{version}.md").is_file())
+
     def test_skill_frontmatter(self):
         text = SKILL.read_text(encoding="utf-8")
         self.assertTrue(text.startswith("---\n"))
