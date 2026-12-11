@@ -110,6 +110,25 @@ class PackageTests(unittest.TestCase):
             self.assertNotIn(stale, text)
         self.assertIn("Самопроверка неполная", (REFS / "quality-control.md").read_text(encoding="utf-8"))
 
+    def test_field_audit_rules(self):
+        text = SKILL.read_text(encoding="utf-8")
+        for rule in (
+            "Знаки и границы фраз, уже стоящие в ASR, не переноси",
+            "Подтверждение действует только на вхождения, процитированные в вопросе",
+            "Многоточие внутри цитаты не должно скрывать причину, объект или область действия",
+            "Короткий ответ внутри реплики другого спикера и абзац без метки спикера — отдельные строки таблицы",
+            "Если полная очистка передана файлом, до финальной фразы покажи в чате",
+            "Вежливая просьба одной стороны к другой",
+            "Условную задачу",
+            "обе версии содержат одни и те же блоки и формулировки",
+            "Проверки выполни для каждой выдачи — в чате и в файле",
+        ):
+            self.assertIn(rule, text)
+        qc = (REFS / "quality-control.md").read_text(encoding="utf-8")
+        self.assertIn("каждое удалённое слово отражено в списке вырезанного", qc)
+        self.assertIn("Правила источника и статуса действуют и для схем процесса", qc)
+        self.assertIn("чатовая и файловая версии совпадают", (REFS / "protocol-formats.md").read_text(encoding="utf-8"))
+
     def test_protocol_templates(self):
         formats = (REFS / "protocol-formats.md").read_text(encoding="utf-8")
         blocks = dict(re.findall(r"^## (OPERATIONS|WIKI|HYBRID)\n\n```markdown\n(.*?)```", formats, re.M | re.S))
