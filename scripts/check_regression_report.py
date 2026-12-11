@@ -289,9 +289,9 @@ def check_all(root, version, sums):
                     for n in range(1, required[sid] + 1):
                         f = raw / f"{sid}-{n}.md"
                         if not f.is_file():
-                            errors.append(f"{name}: нет полного ответа {f.relative_to(root)}")
+                            errors.append(f"{name}: нет полного ответа {f.relative_to(root).as_posix()}")
                         elif len("".join(f.read_text(encoding="utf-8-sig", errors="replace").split())) < MIN_RAW_CHARS:
-                            errors.append(f"{name}: пустой полный ответ {f.relative_to(root)}")
+                            errors.append(f"{name}: пустой полный ответ {f.relative_to(root).as_posix()}")
     return errors
 
 
