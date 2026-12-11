@@ -1,6 +1,6 @@
 # Разбор прогона Drive в ChatGPT (2026-12-11)
 
-Источник: `chatgpt-results.md` и скриншоты в `screenshots/` (прогон владельца, ChatGPT Pro, веб). Архив прогона: `chatgpt-drive-results.zip`.
+Источник: `chatgpt-results.md` и скриншоты в `screenshots/` (прогон владельца, ChatGPT Pro, веб).
 
 ## Вывод
 
