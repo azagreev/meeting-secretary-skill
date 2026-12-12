@@ -37,7 +37,11 @@ def booster_hits(path):
         if in_code:
             continue
         for m in BOOSTERS.finditer(re.sub(r"`[^`]*`", "", line)):
-            hits.append(f"{path.relative_to(ROOT)}:{n}: {m.group(0)}")
+            try:
+                name = path.relative_to(ROOT)
+            except ValueError:
+                name = path.name
+            hits.append(f"{name}:{n}: {m.group(0)}")
     return hits
 
 
@@ -54,7 +58,7 @@ class AgentInstructionTests(unittest.TestCase):
             warnings.warn("Бустеры в навыке (правка только с регрессией на целевых моделях):\n" + "\n".join(hits))
 
     def test_detector_catches_boosters(self):
-        with tempfile.TemporaryDirectory(dir=ROOT) as d:
+        with tempfile.TemporaryDirectory() as d:
             sample = Path(d) / "probe.md"
             sample.write_text("Это ВАЖНО.\nIMPORTANT: x\n`ВСЕГДА` в коде\nобычное слово важно\n_НИКОГДА_\n", encoding="utf-8")
             self.assertEqual(len(booster_hits(sample)), 3)
