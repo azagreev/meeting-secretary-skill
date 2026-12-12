@@ -11,3 +11,4 @@ local-data/
 private-transcripts/
 tests/local-results/
 long-transcript.txt
+judge-out/
