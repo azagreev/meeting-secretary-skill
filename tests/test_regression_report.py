@@ -432,6 +432,18 @@ class CarryOverTests(RootCase):
         self.write_carry(rows=rows)
         self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in self.run_check()))
 
+    def test_rerun_id_cannot_be_carried(self):
+        # Отдельный ID в rerun_series (сосед по group вне названных серий) запрещает перенос только ему.
+        sid = sorted(set(FULL) - self.changed)[0]
+        path = self.root / "tests/expected/scenarios.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["release"]["rerun_series"] = [*data["release"].get("rerun_series", []), sid]
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        self.write_carry()
+        errors = self.run_check()
+        self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in errors), errors)
+        self.assertEqual([e for e in errors if not e.startswith(f"codex.md: {sid}:")], [])
+
     def test_star_cannot_be_carried_when_carry_star_false(self):
         sid = self.unchange_critical()
         path = self.root / "tests/expected/scenarios.json"

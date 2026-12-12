@@ -27,7 +27,7 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 # Группы, у которых пока нет негативного или обратного сценария (методология, раздел 3).
-# Метаданные им заполнены в 1.2.3 без новых сценариев, чтобы не расширять регрессию версии.
+# Метаданные им заполнены в 1.2.3 без новых сценариев; долг принят владельцем 2026-12-12 (METHODOLOGY.md, раздел 13).
 COVERAGE_DEBT = {
     "inline-answer": "S08: нужен Н — реплика, где «да» продолжает речь того же спикера и отдельной строкой не выносится",
     "file-cleaning": "F10: нужен О — очистка в чате без файла, отдельный перечень в чате не дублируется",
@@ -217,7 +217,11 @@ class PackageTests(unittest.TestCase):
         if exp["release"].get("carry_over_from"):
             self.assertIn(f"изменённых и затронутых изменёнными правилами ({changed})", criterion)
             if exp["release"].get("rerun_series"):
-                self.assertIn(f"серий {' и '.join(exp['release']['rerun_series'])}", criterion)
+                series = [x for x in exp["release"]["rerun_series"] if len(x) == 1]
+                ids = [x for x in exp["release"]["rerun_series"] if len(x) > 1]
+                self.assertIn(f"серий {' и '.join(series)}", criterion)
+                for sid in ids:
+                    self.assertIn(sid, criterion)
 
     def test_rule_placement(self):
         text = SKILL.read_text(encoding="utf-8")

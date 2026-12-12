@@ -7,7 +7,8 @@
               | "min_runs": N (не меньше N прогонов, например 10 для critical, уже проваливавшегося раньше).
 Перенос: если в release есть "carry_over_from": "<прошлая версия>", строка `| ID | перенос <прошлая версия> |`
   засчитывается, только когда платформа в режиме full, сценарий не изменён после версии, где он реально прошёл (changed_in),
-  и его серия не указана в release.rerun_series (правка раздела 1 или Gate — серии G и L прогоняются заново),
+  и ни его серия (префикс), ни сам ID не указаны в release.rerun_series (правка раздела 1 или Gate — серии G и L прогоняются
+  заново; отдельным ID автор записывает соседей по group изменённого правила вне этих серий),
   во всех отчётах той же платформы и той же модели (поле модели в заголовке совпадает дословно) за прошлую
   версию у него прошли все прогоны и их не меньше порога текущей версии, и в прошлых отчётах есть строка sha256. Полные ответы для
   перенесённых critical-сценариев берутся из docs/regression/raw/<версия, где сценарий реально прогонялся>/.
@@ -334,7 +335,7 @@ def check_all(root, version, sums):
             model = next(iter(models))
             for sid, need in required.items():
                 changed = expected["scenarios"][sid].get("changed_in")
-                if changed == version or sid[0] in rerun_series or (no_star_carry and is_star(expected["scenarios"][sid])):
+                if changed == version or sid[0] in rerun_series or sid in rerun_series or (no_star_carry and is_star(expected["scenarios"][sid])):
                     continue
                 src = resolve_source(sid, name, model, carry_from, need, history)
                 if src and not (changed and version_key(changed) > version_key(src)):
