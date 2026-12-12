@@ -49,12 +49,13 @@ def build(root=ROOT, out=None):
     out = Path(out) if out is not None else root / "dist"
     out.mkdir(parents=True, exist_ok=True)
     # Архивы прошлых версий в той же папке не оставляем: их уже копировали в релиз-кандидат вместе с текущими.
-    for stale in [*out.glob(f"{name}-*.zip"), out / "SHA256SUMS"]:
+    own = re.compile(rf"{re.escape(name)}-(tests-)?\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?\.zip")
+    for stale in [*(p for p in out.glob(f"{name}-*.zip") if own.fullmatch(p.name)), out / "SHA256SUMS"]:
         stale.unlink(missing_ok=True)
     plugin = out / f"{name}-{version}.zip"
     tests = out / f"{name}-tests-{version}.zip"
     archive(root, plugin, ["plugin.json", ".codex-plugin/plugin.json", "assets", "skills"], prefix=f"{name}/")
-    archive(root, tests, ["tests", "scripts/build.py", "scripts/generate_long_fixture.py", "scripts/check_regression_report.py", "LICENSE"])
+    archive(root, tests, ["tests", "scripts/build.py", "scripts/generate_long_fixture.py", "scripts/check_regression_report.py", "scripts/check_denylist.py", "LICENSE"])
     checksum = out / "SHA256SUMS"
     checksum.write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in (plugin, tests)), encoding="utf-8", newline="\n")
     return plugin, tests, checksum

@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
+import unicodedata
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +53,39 @@ class ScanBytesTests(unittest.TestCase):
 
     def test_binary_skipped(self):
         self.assertEqual(cd.scan_bytes(b"\x89PNG\0\0qwertcorp", self.terms), [])
+
+    def test_yo_and_nfd_folded(self):
+        terms = cd.load_terms("Запретилёв\nЙцук")
+        self.assertEqual(cd.scan_bytes("запретилев".encode(), terms), [("", [1])])
+        nfd = unicodedata.normalize("NFD", "йцук")
+        self.assertEqual(cd.scan_bytes(nfd.encode(), terms), [("", [2])])
+
+    def test_utf16_text_scanned(self):
+        self.assertEqual(cd.scan_bytes("Сказал Запретилов".encode("utf-16"), self.terms), [("", [1])])
+        self.assertEqual(cd.scan_bytes("Qwertcorp".encode("utf-16-le"), self.terms), [("", [2])])
+
+    def test_unreadable_entry_keeps_other_hits(self):
+        data = bytearray(zipped({"a.md": "Запретилов", "b.md": "x" * 2000}))
+        # Портим сжатые данные второй записи: CRC не сойдётся.
+        pos = data.rfind(b"x" * 10)
+        if pos == -1:
+            with ZipFile(io.BytesIO(bytes(data))) as z:
+                info = z.getinfo("b.md")
+            pos = info.header_offset + 30 + len("b.md") + 2
+        data[pos] ^= 0xFF
+        hits = cd.scan_bytes(bytes(data), self.terms)
+        self.assertIn(("a.md", [1]), hits)
+        self.assertIn(("b.md", [cd.UNREADABLE]), hits)
+
+    def test_cp866_entry_name(self):
+        buf = io.BytesIO()
+        with ZipFile(buf, "w") as z:
+            z.writestr("x.md", "чисто")
+        raw = bytearray(buf.getvalue())
+        name = "Запретилов.md".encode("cp866")
+        raw = raw.replace(b"x.md", name[:4], 2)  # одинаковая длина не нужна: проверяем декодер имени
+        info = type("I", (), {"flag_bits": 0, "filename": name.decode("cp437")})()
+        self.assertEqual(cd.entry_name(info), "Запретилов.md")
 
     def test_clean(self):
         self.assertEqual(cd.scan_bytes(zipped({"a.md": "чисто"}), self.terms), [])
@@ -102,6 +136,22 @@ class RepoTests(unittest.TestCase):
         self.assertNotIn("qwertcorp", out.casefold())
         self.assertIn("<путь скрыт", out)
 
+    def test_same_blob_under_two_paths(self):
+        self.commit({".gitkeep": ""})
+        self.commit({"docs/Запретилов.md": ""})
+        code, out = run_main([str(self.root)])
+        self.assertEqual(code, 1)
+        self.assertIn("<путь скрыт>", out)
+        self.assertNotIn("запретилов", out.casefold())
+
+    def test_commit_message_scanned(self):
+        self.commit({"a.md": "чисто"})
+        self.git("commit", "--allow-empty", "-qm", "правки по встрече с Запретиловым")
+        code, out = run_main([str(self.root)])
+        self.assertEqual(code, 1)
+        self.assertIn("коммит", out)
+        self.assertNotIn("запретилов", out.casefold())
+
     def test_missing_list(self):
         self.commit({"a.md": "Запретилов"})
         self.assertEqual(run_main([str(self.root)], terms="")[0], 0)
@@ -112,7 +162,8 @@ class WorkflowTests(unittest.TestCase):
     def test_ci_and_release_run_check(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text()
         self.assertIn("MS_DENYLIST: ${{ secrets.MS_DENYLIST }}", ci)
-        self.assertIn("python scripts/check_denylist.py\n", ci)
+        self.assertIn("python scripts/check_denylist.py", ci)
+        self.assertIn("--require", ci.split("denylist:")[1])
         self.assertIn("fetch-depth: 0", ci)
         release = (ROOT / ".github/workflows/release.yml").read_text()
         verify = release.split("\n  publish:")[0]

@@ -296,6 +296,25 @@ class PackageTests(unittest.TestCase):
         self.assertNotIn("Регрессия", " ".join(verify_runs))
         self.assertLess(verify_runs.index("python scripts/build.py"), verify_runs.index(check))
 
+    def test_tests_archive_has_imported_scripts(self):
+        # Тестовый архив должен запускаться сам: все скрипты, которые импортируют тесты, лежат в нём.
+        with tempfile.TemporaryDirectory() as d:
+            _, tests, _ = build(out=Path(d))
+            with ZipFile(tests) as z:
+                names = set(z.namelist())
+        for test in (ROOT / "tests").glob("test_*.py"):
+            for mod in re.findall(r"^(?:import|from) (?:scripts\.)?(check_\w+|build|generate_\w+)\b", test.read_text(encoding="utf-8"), re.M):
+                self.assertIn(f"scripts/{mod}.py", names, f"{test.name}: {mod}")
+
+    def test_build_keeps_foreign_archives(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            name, _ = identity()
+            foreign = out / f"{name}-pro-2.0.zip"
+            foreign.write_bytes(b"x")
+            build(out=out)
+            self.assertTrue(foreign.exists())
+
     def test_build_removes_stale_archives(self):
         # Старые архивы в той же папке однажды попали в релиз-кандидат вместе с текущими.
         with tempfile.TemporaryDirectory() as d:

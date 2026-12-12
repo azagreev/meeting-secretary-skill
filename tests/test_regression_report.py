@@ -361,7 +361,7 @@ PREV = EXPECTED["release"].get("carry_over_from")
 RERUN = set(EXPECTED["release"].get("rerun_series", []))
 NO_STAR_CARRY = EXPECTED["release"].get("carry_star", False) is not True
 CHANGED = {sid for sid, v in EXPECTED["scenarios"].items()
-           if v.get("changed_in") == VERSION or sid[0] in RERUN or (NO_STAR_CARRY and (v.get("critical") or v.get("focus")))}
+           if v.get("changed_in") == VERSION or sid[0] in RERUN or sid in RERUN or (NO_STAR_CARRY and (v.get("critical") or v.get("focus")))}
 BOOSTED = sorted(sid for sid, v in EXPECTED["scenarios"].items() if v.get("min_runs"))
 
 
