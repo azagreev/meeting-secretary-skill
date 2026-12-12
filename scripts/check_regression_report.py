@@ -18,7 +18,8 @@
 строкой «Архив плагина: sha256 <64 hex>» и таблицей `| ID | прошло/всего | … |`.
 Режим платформы full — все сценарии каталога по порогам; mandatory — обязательный набор (★ и сценарии с "file": true)
   по тем же порогам; critical — каждый critical-сценарий хотя бы один раз.
-"carry_star": false в release — ★ (critical или focus) не переносятся никогда (при любой правке навыка).
+★ (critical или focus) не переносятся никогда (при любой правке навыка), если в release нет явного "carry_star": true;
+  отсутствие ключа читается как запрет.
 Для платформ в режиме full полные ответы critical-сценариев лежат в
 docs/regression/raw/<версия>/<платформа в нижнем регистре>/<ID>-<n>.md.
 
@@ -299,7 +300,7 @@ def check_all(root, version, sums):
     platforms = expected["release"]["platforms"]
     carry_from = expected["release"].get("carry_over_from")
     rerun_series = set(expected["release"].get("rerun_series", []))
-    no_star_carry = expected["release"].get("carry_star", True) is False
+    no_star_carry = expected["release"].get("carry_star", False) is not True
     digest = plugin_sha(sums, version)
     errors, reports, texts, history = [], {}, {}, {}
     for p in sorted((root / "docs/regression").glob("*.md")):

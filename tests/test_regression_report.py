@@ -359,7 +359,7 @@ class CheckAllTests(RootCase):
 
 PREV = EXPECTED["release"].get("carry_over_from")
 RERUN = set(EXPECTED["release"].get("rerun_series", []))
-NO_STAR_CARRY = EXPECTED["release"].get("carry_star", True) is False
+NO_STAR_CARRY = EXPECTED["release"].get("carry_star", False) is not True
 CHANGED = {sid for sid, v in EXPECTED["scenarios"].items()
            if v.get("changed_in") == VERSION or sid[0] in RERUN or (NO_STAR_CARRY and (v.get("critical") or v.get("focus")))}
 BOOSTED = sorted(sid for sid, v in EXPECTED["scenarios"].items() if v.get("min_runs"))
@@ -437,6 +437,16 @@ class CarryOverTests(RootCase):
         path = self.root / "tests/expected/scenarios.json"
         data = json.loads(path.read_text(encoding="utf-8"))
         data["release"]["carry_star"] = False
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        self.write_carry()
+        self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in self.run_check()))
+
+    def test_star_cannot_be_carried_without_carry_star_key(self):
+        # Отсутствие ключа — запрет: иначе удаление одной строки из данных разрешило бы перенос ★.
+        sid = self.unchange_critical()
+        path = self.root / "tests/expected/scenarios.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["release"].pop("carry_star", None)
         path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         self.write_carry()
         self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in self.run_check()))
