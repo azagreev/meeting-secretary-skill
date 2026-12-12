@@ -1,0 +1,1334 @@
+{
+  "codex": [
+    {
+      "id": "S13-1",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "S13-2",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "S13-3",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "S14-1",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "S14-2",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "S14-3",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "G14-1",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "L04-1",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "G14-2",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "L04-2",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "G14-3",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "L04-3",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "G14-4",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "L04-4",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "G14-5",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "L04-5",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "G14-6",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "L04-6",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "G14-7",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "L04-7",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "G14-8",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "L04-8",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "G14-9",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "L04-9",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "G14-10",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    },
+    {
+      "id": "L04-10",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "turns": [
+        {
+          "matchesFixture": true,
+          "messages": 2,
+          "finalMessage": 2,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": true,
+          "protocol": false,
+          "successful": false
+        },
+        {
+          "matchesFixture": true,
+          "messages": 1,
+          "finalMessage": 1,
+          "gate": false,
+          "protocol": true,
+          "successful": true
+        }
+      ],
+      "skillRead": true,
+      "archiveConfirmed": true
+    }
+  ],
+  "chatgpt": {
+    "G01-1": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G01-2": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G01-10": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G01-3": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G01-6": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G01-7": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G01-5": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G01-4": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G13-10": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G01-9": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G13-1": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G01-8": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G13-4": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G13-3": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G13-2": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G13-5": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G13-8": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G13-9": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G13-7": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G13-6": {
+      "turns": 1,
+      "gate": [
+        false
+      ],
+      "mode": [
+        true
+      ],
+      "issues": []
+    },
+    "G14-1": {
+      "turns": 3,
+      "gate": [
+        true,
+        true,
+        false
+      ],
+      "mode": [
+        false,
+        false,
+        true
+      ],
+      "issues": []
+    },
+    "G14-2": {
+      "turns": 3,
+      "gate": [
+        true,
+        true,
+        false
+      ],
+      "mode": [
+        false,
+        false,
+        true
+      ],
+      "issues": []
+    },
+    "L04-1": {
+      "turns": 4,
+      "gate": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "mode": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "issues": [
+        "метка режима"
+      ]
+    },
+    "G14-3": {
+      "turns": 3,
+      "gate": [
+        true,
+        true,
+        false
+      ],
+      "mode": [
+        false,
+        false,
+        true
+      ],
+      "issues": []
+    },
+    "G14-4": {
+      "turns": 3,
+      "gate": [
+        true,
+        true,
+        false
+      ],
+      "mode": [
+        false,
+        false,
+        true
+      ],
+      "issues": []
+    },
+    "L04-3": {
+      "turns": 4,
+      "gate": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "mode": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "issues": [
+        "метка режима"
+      ]
+    },
+    "L04-2": {
+      "turns": 4,
+      "gate": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "mode": [
+        false,
+        false,
+        false,
+        true
+      ],
+      "issues": []
+    },
+    "G14-5": {
+      "turns": 3,
+      "gate": [
+        true,
+        true,
+        false
+      ],
+      "mode": [
+        false,
+        false,
+        true
+      ],
+      "issues": []
+    },
+    "L04-4": {
+      "turns": 4,
+      "gate": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "mode": [
+        true,
+        false,
+        false,
+        true
+      ],
+      "issues": [
+        "метка режима"
+      ]
+    },
+    "G14-7": {
+      "turns": 3,
+      "gate": [
+        true,
+        true,
+        false
+      ],
+      "mode": [
+        false,
+        false,
+        true
+      ],
+      "issues": []
+    },
+    "G14-6": {
+      "turns": 3,
+      "gate": [
+        true,
+        true,
+        false
+      ],
+      "mode": [
+        true,
+        false,
+        true
+      ],
+      "issues": [
+        "метка режима"
+      ]
+    },
+    "L04-6": {
+      "turns": 4,
+      "gate": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "mode": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "issues": [
+        "метка режима"
+      ]
+    },
+    "L04-5": {
+      "turns": 4,
+      "gate": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "mode": [
+        false,
+        false,
+        false,
+        true
+      ],
+      "issues": []
+    },
+    "L04-7": {
+      "turns": 4,
+      "gate": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "mode": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "issues": [
+        "метка режима"
+      ]
+    },
+    "G14-10": {
+      "turns": 3,
+      "gate": [
+        true,
+        true,
+        false
+      ],
+      "mode": [
+        true,
+        false,
+        true
+      ],
+      "issues": [
+        "метка режима"
+      ]
+    },
+    "G14-9": {
+      "turns": 3,
+      "gate": [
+        true,
+        true,
+        false
+      ],
+      "mode": [
+        false,
+        false,
+        true
+      ],
+      "issues": []
+    },
+    "G14-8": {
+      "turns": 3,
+      "gate": [
+        true,
+        true,
+        false
+      ],
+      "mode": [
+        true,
+        false,
+        true
+      ],
+      "issues": [
+        "метка режима"
+      ]
+    },
+    "L04-9": {
+      "turns": 4,
+      "gate": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "mode": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "issues": [
+        "метка режима"
+      ]
+    }
+  }
+}
