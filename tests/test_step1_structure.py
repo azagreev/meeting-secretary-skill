@@ -59,9 +59,32 @@ class StructureTests(unittest.TestCase):
         self.assertEqual(cs.check_answer(GOOD.replace("протокол.\n", "протокол\n")), [("note", "фраза гейта отличается только конечной точкой")])
 
     def test_intermediate_part(self):
-        part = GOOD.replace("### Очищенный транскрипт", "### Очищенный транскрипт — Часть 1").rsplit("Подтверди", 1)[0] + "Напиши «Продолжай».\n"
-        part = part.replace("### Очищенный транскрипт — Часть 1", "### Очищенный транскрипт\n\n**Часть 1**")
+        part = GOOD.replace("### Очищенный транскрипт", "### Очищенный транскрипт\n\nЧасть 1").rsplit("Подтверди", 1)[0] + "Напиши «Продолжай».\n"
         self.assertEqual(cs.check_answer(part), [("note", "промежуточная часть: фраза гейта не требуется")])
+        suffix = GOOD.replace("### Очищенный транскрипт", "### Очищенный транскрипт — Часть 1 из 3").rsplit("Подтверди", 1)[0]
+        self.assertEqual(cs.check_answer(suffix), [("note", "оформление заголовков отличается от шаблона"), ("note", "промежуточная часть: фраза гейта не требуется")])
+
+    def test_loose_headings_are_notes(self):
+        loose = GOOD.replace("### Шапка встречи", "### 1. Шапка встречи").replace("### Вырезано", "**Вырезано:**").replace("### Вопросы", "### ⚠️ Вопросы")
+        self.assertEqual(cs.check_answer(loose), [("note", "оформление заголовков отличается от шаблона")])
+
+    def test_gate_variants(self):
+        quoted = GOOD.replace("Подтверди карту", "> Подтверди карту") + "\n---\n"
+        self.assertEqual(cs.check_answer(quoted), [])
+        dash = GOOD.replace(" — после", " - после")
+        self.assertIn(("error", "последняя строка — не точная фраза гейта"), cs.check_answer(dash))
+
+    def test_speaker_line_with_part_is_not_intermediate(self):
+        # Реплика «**Speaker 1:** Это часть 1…» не делает ответ промежуточной частью (L02/L04).
+        no_gate = GOOD.replace("**Speaker 1:** Реестр сверен.", "**Speaker 1:** Это часть 1. Окончательное решение будет в части 2.").rsplit("Подтверди", 1)[0]
+        self.assertIn(("error", "последняя строка — не точная фраза гейта"), cs.check_answer(no_gate))
+
+    def test_mode_question_only_is_not_step1(self):
+        self.assertIsNone(cs.check_answer("Какой режим протокола нужен: OPERATIONS, WIKI или HYBRID?"))
+
+    def test_protocol_after_preface(self):
+        text = "Понял.\nСоставляю протокол по просьбе.\nСразу без очистки.\nРежим: OPERATIONS\nОчистка не подтверждена: протокол составлен без проверки очистки пользователем.\n| Задача | Тип | Owner | Срок |"
+        self.assertIsNone(cs.check_answer(text))
 
     def test_protocol_answer_skipped(self):
         self.assertIsNone(cs.check_answer("Режим: OPERATIONS\nОчистка не подтверждена: протокол составлен без проверки очистки пользователем.\n"))
@@ -86,8 +109,10 @@ class StructureTests(unittest.TestCase):
         block = re.search(r"```markdown\n(.*?)```", step1, re.S).group(1)
         self.assertEqual(re.findall(r"^### (.+)$", block, re.M), cs.HEADINGS)
         self.assertEqual([l for l in block.splitlines() if l.strip()][-1], cs.GATE)
-        for form in ("Тема: <тема или TBU>", "Ничего не удалено.", "Подозрительных мест и вопросов не выявлено", "Режим протокола:"):
-            self.assertIn(form, block)
+        self.assertIn("Тема: <тема или TBU>", block)
+        self.assertIn("Режим протокола:", block)
+        for form in ("«Ничего не удалено.»", "«Подозрительных мест и вопросов не выявлено»", "под заголовком «Очищенный транскрипт»"):
+            self.assertIn(form, step1)
         self.assertIsNone(re.search(r"^Режим: ", block, re.M))
         self.assertIn(cs.GATE, text.split("### Gate", 1)[0].rsplit("В завершении полного шага 1", 1)[1])
         top = text.split("## 1.", 1)[0]

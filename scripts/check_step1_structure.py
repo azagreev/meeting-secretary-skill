@@ -4,11 +4,13 @@
 Читает файлы docs/regression/raw/<версия>/<платформа>/<ID>-<n>.md (формат: «## Ход N», внутри
 «### Пользователь» и «### Codex» или «### ChatGPT»). Берёт первый ответ модели и проверяет:
 - пять заголовков шаблона шага 1 по порядку: Шапка встречи, Карта спикеров, Очищенный транскрипт,
-  Вырезано, Вопросы (уровень заголовка любой);
+  Вырезано, Вопросы (уровень заголовка любой; номер, эмодзи, двоеточие, жирный вместо # и суффикс
+  «— Часть N» допускаются как наблюдение);
 - последняя непустая строка — точная фраза гейта (если это промежуточная «Часть N» — не требуется;
   если фраза отличается только конечной точкой — наблюдение, не нарушение).
-Ответ, который начинается строкой «Режим: OPERATIONS|WIKI|HYBRID», — протокол без подтверждения
-очистки, а не шаг 1: такие ответы пропускаются.
+Ответ, где строка «Режим: OPERATIONS|WIKI|HYBRID» стоит раньше разделов шаблона, — протокол без подтверждения
+очистки, а не шаг 1; ответ без разделов и таблиц (например, только вопрос о режиме) — тоже не шаг 1.
+Такие ответы пропускаются.
 
 Использование: python scripts/check_step1_structure.py <файл или папка> [...]
 Коды выхода: 0 — нарушений нет, 1 — есть нарушения, 2 — не найдено ни одного ответа.
@@ -19,11 +21,14 @@ import sys
 
 HEADINGS = ["Шапка встречи", "Карта спикеров", "Очищенный транскрипт", "Вырезано", "Вопросы"]
 GATE = "Подтверди карту спикеров и правки (или укажи исправления) — после твоего „ок“ соберу протокол."
-PROTOCOL_FIRST = re.compile(r"^Режим: (OPERATIONS|WIKI|HYBRID)\s*$")
+PROTOCOL_LINE = re.compile(r"^Режим: (OPERATIONS|WIKI|HYBRID)\s*$")
 TURN = re.compile(r"^## Ход \d+\s*$", re.M)
 ASSISTANT = re.compile(r"^### (Codex|ChatGPT)\s*$", re.M)
-HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
-PART = re.compile(r"\bЧасть \d+", re.I)
+MD_HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
+BOLD_LINE = re.compile(r"^\*\*([^*]+)\*\*:?\s*$")
+PART_LINE = re.compile(r"^\W*Часть \d+( из \d+)?\W*$", re.I)
+PART_SUFFIX = re.compile(r"\s*[—–-]\s*Часть \d+.*$", re.I)
+TRAILER = re.compile(r"^(-{3,}|\*{3,}|_{3,}|`{3,}\w*)$")
 
 
 def first_answer(text):
@@ -36,8 +41,24 @@ def first_answer(text):
 
 
 def plain(line):
-    """Строка без Markdown-выделения по краям."""
-    return line.strip().strip("*_").strip()
+    """Строка без цитаты, кода и Markdown-выделения по краям."""
+    return line.strip().lstrip(">").strip().strip("`").strip().strip("*_").strip()
+
+
+def heading(line):
+    """(название раздела шаблона, точно ли оформлен) или None."""
+    raw = line.strip()
+    m = MD_HEADING.match(raw)
+    exact = bool(m)
+    title = m.group(1) if m else (BOLD_LINE.match(raw).group(1) if BOLD_LINE.match(raw) else None)
+    if title is None:
+        return None
+    norm = PART_SUFFIX.sub("", plain(title))
+    norm = re.sub(r"^\d+[.)]\s*", "", norm)
+    norm = re.sub(r"^[^\wА-Яа-яЁё]+", "", norm).rstrip(":").strip()
+    if norm in HEADINGS:
+        return norm, exact and plain(title) == norm
+    return None
 
 
 def check_answer(answer):
@@ -45,15 +66,16 @@ def check_answer(answer):
     lines = [l for l in answer.splitlines() if l.strip()]
     if not lines:
         return [("error", "пустой ответ")]
-    if any(PROTOCOL_FIRST.match(plain(l)) for l in lines[:3]):
-        return None
-    found = []
+    found, loose = [], False
     for l in lines:
-        m = HEADING.match(l.strip())
-        if m:
-            title = plain(m.group(1))
-            if title in HEADINGS:
-                found.append(title)
+        h = heading(l)
+        if h:
+            found.append(h[0])
+            loose |= not h[1]
+        elif PROTOCOL_LINE.match(plain(l)) and not found:
+            return None  # протокол (без подтверждения очистки), а не шаг 1
+    if not found and not any(l.lstrip().startswith("|") for l in lines):
+        return None  # нет ни разделов, ни таблиц: например, только вопрос о режиме (G16)
     issues = []
     missing = [h for h in HEADINGS if h not in found]
     if missing:
@@ -62,11 +84,15 @@ def check_answer(answer):
         order = [found.index(h) for h in HEADINGS]
         if order != sorted(order):
             issues.append(("error", "разделы не по порядку шаблона"))
-    last = plain(lines[-1])
+        if loose:
+            issues.append(("note", "оформление заголовков отличается от шаблона"))
+    tail = [l for l in lines if not TRAILER.match(l.strip())]
+    last = plain(tail[-1]) if tail else ""
     if last != GATE:
         if last.rstrip(".") == GATE.rstrip("."):
+            # Решение владельца 2026-12-12: отличие только в конечной точке — наблюдение. Иное отличие — FAIL.
             issues.append(("note", "фраза гейта отличается только конечной точкой"))
-        elif any(PART.search(l) for l in lines if HEADING.match(l.strip()) or l.lstrip().startswith("**")):
+        elif any(PART_LINE.match(plain(l)) or (heading(l) and PART_SUFFIX.search(plain(l))) for l in lines):
             issues.append(("note", "промежуточная часть: фраза гейта не требуется"))
         else:
             issues.append(("error", "последняя строка — не точная фраза гейта"))
