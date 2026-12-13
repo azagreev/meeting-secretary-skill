@@ -21,8 +21,8 @@
   по тем же порогам; critical — каждый critical-сценарий хотя бы один раз.
 ★ (critical или focus) не переносятся никогда (при любой правке навыка), если в release нет явного "carry_star": true;
   отсутствие ключа читается как запрет.
-Для платформ в режиме full полные ответы critical-сценариев лежат в
-docs/regression/raw/<версия>/<платформа в нижнем регистре>/<ID>-<n>.md.
+Для платформ в режиме full полные ответы critical-сценариев (при "raw_answers": "all" в release — всех
+сценариев, прогнанных в этой версии) лежат в docs/regression/raw/<версия>/<платформа в нижнем регистре>/<ID>-<n>.md.
 
 Использование: python scripts/check_regression_report.py --sums dist/SHA256SUMS [--root .] [--version X.Y.Z]
 Код возврата 0 — релиз разрешён, 1 — нет; ошибки печатаются построчно.
@@ -351,9 +351,12 @@ def check_all(root, version, sums):
             if sha and sha != digest:
                 errors.append(f"{p.name}: прогон на другом архиве плагина (sha256 не совпадает со сборкой)")
         if mode == "full":
+            raw_all = expected["release"].get("raw_answers") == "all"
             for sid, case in sorted(expected["scenarios"].items()):
-                if case.get("critical"):
-                    src = sources[sid] if sid in (carried or set()) and sid in sources else version
+                is_carried = sid in (carried or set()) and sid in sources
+                # Перенесённые сценарии прогонялись по правилам своей версии: там обязательны были только critical.
+                if case.get("critical") or (raw_all and not is_carried and sid in required):
+                    src = sources[sid] if is_carried else version
                     raw = root / "docs/regression/raw" / src / name.lower()
                     for n in range(1, required[sid] + 1):
                         f = raw / f"{sid}-{n}.md"

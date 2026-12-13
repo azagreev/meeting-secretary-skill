@@ -214,7 +214,7 @@ class RootCase(unittest.TestCase):
         (self.reg / "chatgpt.md").write_text(report("ChatGPT", passing(CHATGPT)), encoding="utf-8")
         raw = self.reg / "raw" / VERSION / "codex"
         raw.mkdir(parents=True)
-        for sid in CRIT:
+        for sid in (FULL if RAW_ALL else CRIT):
             for n in range(1, FULL[sid] + 1):
                 (raw / f"{sid}-{n}.md").write_text(RAW_ANSWER, encoding="utf-8")
 
@@ -325,6 +325,22 @@ class CheckAllTests(RootCase):
         f.write_text("я" * 20, encoding="utf-8")
         self.assertEqual(self.run_check(), [])
 
+    def test_missing_raw_of_non_critical_blocks_when_all(self):
+        self.write_valid()
+        sid = sorted(set(FULL) - set(CRIT))[0]
+        path = self.root / "tests/expected/scenarios.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["release"]["raw_answers"] = "all"
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        f = self.reg / "raw" / VERSION / "codex" / f"{sid}-1.md"
+        f.write_text(RAW_ANSWER, encoding="utf-8")
+        self.assertEqual(self.run_check(), [])
+        f.unlink()
+        self.assertTrue(any(f"нет полного ответа" in e and f"{sid}-1.md" in e for e in self.run_check()))
+        data["release"].pop("raw_answers")
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        self.assertEqual(self.run_check(), [])
+
     def test_empty_raw_answer_blocks(self):
         self.write_valid()
         (self.reg / "raw" / VERSION / "codex" / f"{CRITICAL}-1.md").write_text(" \n\n ответ \n", encoding="utf-8")
@@ -360,6 +376,7 @@ class CheckAllTests(RootCase):
 PREV = EXPECTED["release"].get("carry_over_from")
 RERUN = set(EXPECTED["release"].get("rerun_series", []))
 NO_STAR_CARRY = EXPECTED["release"].get("carry_star", False) is not True
+RAW_ALL = EXPECTED["release"].get("raw_answers") == "all"
 CHANGED = {sid for sid, v in EXPECTED["scenarios"].items()
            if v.get("changed_in") == VERSION or sid[0] in RERUN or sid in RERUN or (NO_STAR_CARRY and (v.get("critical") or v.get("focus")))}
 BOOSTED = sorted(sid for sid, v in EXPECTED["scenarios"].items() if v.get("min_runs"))
@@ -387,8 +404,10 @@ class CarryOverTests(RootCase):
         counts = rows or {sid: (f"{n}/{n}" if sid in self.changed else f"перенос {PREV}") for sid, n in FULL.items()}
         (self.reg / "codex.md").write_text(report("Codex", counts), encoding="utf-8")
         (self.reg / "chatgpt.md").write_text(report("ChatGPT", passing(CHATGPT)), encoding="utf-8")
-        for sid in CRIT:
-            ver = VERSION if sid in self.changed else PREV
+        for sid in (FULL if RAW_ALL else CRIT):
+            if sid not in CRIT and sid not in self.changed and counts.get(sid, "").startswith("перенос"):
+                continue
+            ver = VERSION if sid in self.changed or not counts.get(sid, "").startswith("перенос") else PREV
             raw = self.reg / "raw" / ver / "codex"
             raw.mkdir(parents=True, exist_ok=True)
             for n in range(1, FULL[sid] + 1):
@@ -442,7 +461,7 @@ class CarryOverTests(RootCase):
         self.write_carry()
         errors = self.run_check()
         self.assertTrue(any(e.startswith(f"codex.md: {sid}: перенос") for e in errors), errors)
-        self.assertEqual([e for e in errors if not e.startswith(f"codex.md: {sid}:")], [])
+        self.assertEqual([e for e in errors if not e.startswith(f"codex.md: {sid}:") and f"/{sid}-" not in e], [])
 
     def test_star_cannot_be_carried_when_carry_star_false(self):
         sid = self.unchange_critical()
