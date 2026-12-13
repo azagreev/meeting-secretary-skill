@@ -12,6 +12,8 @@
 очистки, а не шаг 1; ответ без разделов и таблиц (например, только вопрос о режиме) — тоже не шаг 1.
 Такие ответы пропускаются.
 
+Файлы <ID>-x<n>.md (прогоны, исключённые из счёта) выводятся отдельно с пометкой «вне счёта» и на код выхода не влияют.
+
 Использование: python scripts/check_step1_structure.py <файл или папка> [...]
 Коды выхода: 0 — нарушений нет, 1 — есть нарушения, 2 — не найдено ни одного ответа.
 """
@@ -28,6 +30,7 @@ MD_HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
 BOLD_LINE = re.compile(r"^\*\*([^*]+)\*\*:?\s*$")
 PART_LINE = re.compile(r"^\W*Часть \d+( из \d+)?\W*$", re.I)
 PART_SUFFIX = re.compile(r"\s*[—–-]\s*Часть \d+.*$", re.I)
+EXCLUDED = re.compile(r"-x\d+\.md$")
 TRAILER = re.compile(r"^(-{3,}|\*{3,}|_{3,}|`{3,}\w*)$")
 
 
@@ -118,6 +121,11 @@ def main(argv=None):
             continue
         issues = check_answer(answer)
         if issues is None:
+            continue
+        if EXCLUDED.search(f.name):
+            # Прогон, исключённый из счёта (<ID>-x<n>.md): показываем отдельно, в счёт не идёт.
+            for kind, msg in issues:
+                print(f"вне счёта ({'нарушение' if kind == 'error' else 'наблюдение'}): {f.as_posix()}: {msg}")
             continue
         seen += 1
         for kind, msg in issues:

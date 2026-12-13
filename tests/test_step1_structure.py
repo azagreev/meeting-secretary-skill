@@ -101,6 +101,13 @@ class StructureTests(unittest.TestCase):
             with redirect_stdout(out):
                 self.assertEqual(cs.main([d]), 1)
             self.assertIn("S14-2.md: нет разделов: Вырезано", out.getvalue())
+            (Path(d) / "S14-2.md").unlink()
+            (Path(d) / "S14-x1.md").write_text(raw(GOOD.replace("### Вырезано", "### Правки")), encoding="utf-8")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(cs.main([d]), 0)
+            self.assertIn("вне счёта (нарушение):", out.getvalue())
+            self.assertIn("Проверено ответов шага 1: 1;", out.getvalue())
 
     def test_skill_template_matches_script(self):
         # Шаблон в навыке и проверка — одни и те же пять заголовков и одна фраза гейта.
