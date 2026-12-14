@@ -4,6 +4,7 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 import sys
+import subprocess
 import tempfile
 import unittest
 from zipfile import ZipFile
@@ -24,6 +25,14 @@ FINISH_PARTIAL = "Протокол готов. Самопроверка непо
 
 def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
+
+# Группы, у которых пока нет негативного или обратного сценария (методология, раздел 3).
+# Метаданные им заполнены в 1.2.3 без новых сценариев; долг принят владельцем 2026-12-12 (METHODOLOGY.md, раздел 13).
+COVERAGE_DEBT = {
+    "inline-answer": "S08: нужен Н — реплика, где «да» продолжает речь того же спикера и отдельной строкой не выносится",
+    "file-cleaning": "F10: нужен О — очистка в чате без файла, отдельный перечень в чате не дублируется",
+}
+
 
 class PackageTests(unittest.TestCase):
     def test_manifests(self):
@@ -129,6 +138,101 @@ class PackageTests(unittest.TestCase):
         self.assertIn("Правила источника и статуса действуют и для схем процесса", qc)
         self.assertIn("чатовая и файловая версии совпадают", (REFS / "protocol-formats.md").read_text(encoding="utf-8"))
 
+    def _scenario_meta(self):
+        exp = read_json(ROOT / "tests/expected/scenarios.json")["scenarios"]
+        return {k: v for k, v in exp.items() if "kind" in v}
+
+    def test_scenario_traceability(self):
+        corpus = SKILL.read_text(encoding="utf-8") + "".join(p.read_text(encoding="utf-8") for p in REFS.glob("*.md"))
+        turns = {c["id"]: "\n".join(c["turns"]).lower() for c in read_json(ROOT / "tests/fixtures/scenarios.json")["scenarios"]}
+        catalog = (ROOT / "tests/acceptance-tests.md").read_text(encoding="utf-8")
+        meta = self._scenario_meta()
+        self.assertGreaterEqual(len(meta), 20)
+        for sid, case in meta.items():
+            self.assertTrue(set(case["kind"].split(",")) <= set("ПНОГР"), sid)
+            self.assertTrue(case.get("group"), sid)
+            self.assertTrue(case.get("rule"), sid)
+            for rule in case["rule"]:
+                self.assertIn(rule, corpus, f"{sid}: {rule}")
+            for quote in re.findall(r"«([^«»]+)»", case["input_description"]):
+                self.assertIn(quote.lower(), turns[sid], f"{sid}: {quote}")
+            self.assertIn(f"| {sid} | {case['input_description']} | {case['criteria']} |", catalog, sid)
+
+    def test_scenario_coverage_kinds(self):
+        groups = {}
+        for case in self._scenario_meta().values():
+            groups.setdefault(case["group"], set()).update(case["kind"].split(","))
+        for group, kinds in groups.items():
+            self.assertIn("П", kinds, group)
+            if group in COVERAGE_DEBT:
+                # Долг записан явно; как только пара появится, запись надо убрать.
+                self.assertFalse(kinds & {"Н", "О"}, f"{group}: пара есть, уберите из COVERAGE_DEBT")
+                continue
+            self.assertTrue(kinds & {"Н", "О"}, group)
+        self.assertLessEqual(set(COVERAGE_DEBT), set(groups))
+
+    def test_scenario_consistency(self):
+        expect = {}
+        for sid, case in self._scenario_meta().items():
+            if "pattern" in case:
+                prev = expect.setdefault(case["pattern"], (case["expect"], sid))
+                self.assertEqual(prev[0], case["expect"], f"{sid} vs {prev[1]}: {case['pattern']}")
+
+    def test_checklist_matches_release_data(self):
+        from scripts.check_regression_report import required_runs
+        exp = read_json(ROOT / "tests/expected/scenarios.json")
+        version = identity()[1]
+        checklist = (ROOT / "tests/manual-regression.md").read_text(encoding="utf-8")
+        table = checklist.split("## Сценарии", 1)[1].split("## Фиксация", 1)[0]
+        rows = {sid: (star, codex, chatgpt) for star, sid, codex, chatgpt in
+                re.findall(r"^\| (★ )?([GSNDLF]\d\d) \| [^|]+ \| (\d+) \| (\d+|—) \|$", table, re.M)}
+        self.assertEqual(set(rows), set(exp["scenarios"]))
+        full = required_runs(exp, version, "full")
+        crit = required_runs(exp, version, exp["release"]["platforms"]["ChatGPT"])
+        for sid, case in exp["scenarios"].items():
+            star, codex, chatgpt = rows[sid]
+            self.assertEqual(bool(star), bool(case.get("critical") or case.get("focus")), sid)
+            self.assertEqual(int(codex), full[sid], sid)
+            self.assertEqual(chatgpt, str(crit[sid]) if sid in crit else "—", sid)
+            if "kind" in case:
+                self.assertTrue(case.get("changed_in"), sid)
+        critical = ", ".join(sorted(sid for sid, case in exp["scenarios"].items() if case.get("critical")))
+        files = ", ".join(sorted(sid for sid, case in exp["scenarios"].items() if case.get("file")))
+        runs = exp["release"]["runs"]
+        notes = (ROOT / f"docs/releases/v{version}.md").read_text(encoding="utf-8")
+        criterion = re.search(r"^4\. (Критерий выпуска .*)$", checklist, re.M).group(1)
+        self.assertIn(criterion, notes)
+        self.assertIn(f"({critical}) {runs['critical']} из {runs['critical']}", criterion)
+        self.assertIn(f"{runs['focus']} из {runs['focus']}, прочие {runs['other']} из {runs['other']}", criterion)
+        for platform in exp["release"]["platforms"]:
+            self.assertIn(platform, criterion)
+        if "mandatory" in exp["release"]["platforms"].values():
+            self.assertIn(f"файловые сценарии (`file`: {files})", criterion)
+        if exp["release"].get("carry_star", False) is not True:
+            self.assertIn("★ не переносятся", criterion)
+        boosted = ", ".join(sid for sid, case in sorted(exp["scenarios"].items()) if case.get("min_runs"))
+        if boosted:
+            self.assertIn(f"`min_runs` ({boosted} —", criterion)
+        changed = ", ".join(sid for sid, case in sorted(exp["scenarios"].items()) if case.get("changed_in") == version)
+        if exp["release"].get("carry_over_from"):
+            self.assertIn(f"изменённых и затронутых изменёнными правилами ({changed})", criterion)
+            if exp["release"].get("rerun_series"):
+                series = [x for x in exp["release"]["rerun_series"] if len(x) == 1]
+                ids = [x for x in exp["release"]["rerun_series"] if len(x) > 1]
+                self.assertIn(f"серий {' и '.join(series)}", criterion)
+                for sid in ids:
+                    self.assertIn(sid, criterion)
+
+    def test_rule_placement(self):
+        text = SKILL.read_text(encoding="utf-8")
+        rules = text.split("## 2.", 1)[0]
+        rest = text.split("## ШАГ 1", 1)[1]
+        self.assertIn("гейт не снимает", rules)
+        gate = rest.split("### Gate", 1)[1].split("## ШАГ 2", 1)[0]
+        self.assertIn("Источник неполный", gate)
+        self.assertIn("шаг 1 уже показан — протокол не выдавай", gate)
+        self.assertNotIn("объединять можно, если тип высказывания", text)
+
     def test_protocol_templates(self):
         formats = (REFS / "protocol-formats.md").read_text(encoding="utf-8")
         blocks = dict(re.findall(r"^## (OPERATIONS|WIKI|HYBRID)\n\n```markdown\n(.*?)```", formats, re.M | re.S))
@@ -169,6 +273,8 @@ class PackageTests(unittest.TestCase):
             self.assertIn("on", data)
             self.assertIn("jobs", data)
         ci = yaml.load((ROOT / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader)
+        dispatch = yaml.load((ROOT / ".github/workflows/release.yml").read_text(), Loader=yaml.BaseLoader)["on"]["workflow_dispatch"]
+        self.assertEqual(dispatch["inputs"]["tag"]["default"], "v" + identity()[1])
         release = yaml.load((ROOT / ".github/workflows/release.yml").read_text(), Loader=yaml.BaseLoader)
         self.assertIn("push", ci["on"])
         self.assertIn("pull_request", ci["on"])
@@ -184,6 +290,54 @@ class PackageTests(unittest.TestCase):
         self.assertNotIn("unittest", publish_runs)
         self.assertIn("author_association == 'OWNER'", jobs["verify"]["if"])
         self.assertIn("github.event.repository.default_branch", jobs["verify"]["if"])
+        verify_runs = [step.get("run", "") for step in jobs["verify"]["steps"]]
+        check = "python scripts/check_regression_report.py --sums dist/SHA256SUMS"
+        self.assertIn(check, verify_runs)
+        self.assertNotIn("Регрессия", " ".join(verify_runs))
+        self.assertLess(verify_runs.index("python scripts/build.py"), verify_runs.index(check))
+
+    def test_tests_archive_has_imported_scripts(self):
+        # Тестовый архив должен запускаться сам: все скрипты, которые импортируют тесты, лежат в нём.
+        with tempfile.TemporaryDirectory() as d:
+            _, tests, _ = build(out=Path(d))
+            with ZipFile(tests) as z:
+                names = set(z.namelist())
+        for test in (ROOT / "tests").glob("test_*.py"):
+            for mod in re.findall(r"^(?:import|from) (?:scripts\.)?(check_\w+|build|generate_\w+)\b", test.read_text(encoding="utf-8"), re.M):
+                self.assertIn(f"scripts/{mod}.py", names, f"{test.name}: {mod}")
+
+    def test_build_keeps_foreign_archives(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            name, _ = identity()
+            foreign = out / f"{name}-pro-2.0.zip"
+            foreign.write_bytes(b"x")
+            build(out=out)
+            self.assertTrue(foreign.exists())
+
+    def test_build_removes_stale_archives(self):
+        # Старые архивы в той же папке однажды попали в релиз-кандидат вместе с текущими.
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "dist"
+            out.mkdir()
+            name, version = identity()
+            stale = [out / f"{name}-0.0.1.zip", out / f"{name}-tests-0.0.1.zip"]
+            for f in stale:
+                f.write_bytes(b"old")
+            (out / "SHA256SUMS").write_text("old\n")
+            a, b, sums = build(out=out)
+            self.assertEqual(sorted(p.name for p in out.iterdir()),
+                             sorted([a.name, b.name, sums.name]))
+            listed = {line.split()[-1] for line in sums.read_text().splitlines() if line.strip()}
+            self.assertEqual(listed, {a.name, b.name})
+
+    def test_no_tracked_archives_of_other_versions(self):
+        # В репозитории не должно быть архивов прошлых версий: в старых тестовых архивах были реальные данные.
+        name, version = identity()
+        tracked = subprocess.run(["git", "ls-files", "*.zip"], cwd=ROOT,
+                                 capture_output=True, text=True).stdout.split()
+        allowed = {f"{name}-{version}.zip", f"{name}-tests-{version}.zip"}
+        self.assertEqual([t for t in tracked if PurePosixPath(t).name not in allowed], [])
 
     def test_build_archives(self):
         with tempfile.TemporaryDirectory() as d:
